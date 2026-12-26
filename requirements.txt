@@ -1,0 +1,11 @@
+streamlit>=1.40
+numpy>=1.23
+scipy>=1.9
+scikit-image>=0.22
+pymatgen>=2023.8
+Pillow>=9.0
+pandas>=1.5
+ase>=3.22
+threadpoolctl>=3.1
+spglib>=2.0
+tqdm>=4.65

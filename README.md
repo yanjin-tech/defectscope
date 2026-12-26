@@ -56,3 +56,17 @@ file payloads.
   first slice.
 
 Design: `docs/superpowers/specs/2026-12-26-defectscope-v1-design.md`.
+
+## Free public deployment
+
+For a zero-cost public demo without a VPS or custom domain, deploy the
+Streamlit entry point on Streamlit Community Cloud:
+
+- Repository: public GitHub repo containing this project
+- Main file: `app.py`
+- Requirements: `requirements.txt`
+- URL: a free `*.streamlit.app` address
+
+Google/GitHub login at https://share.streamlit.io is required; no credit card
+is required for public apps. The app runs the same `defectscope.pipeline`
+backend and includes the bundled synthetic bulk example.
