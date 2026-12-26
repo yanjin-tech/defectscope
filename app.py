@@ -18,6 +18,13 @@ import streamlit as st  # noqa: E402
 from defectscope.contracts import RunRequest  # noqa: E402
 from defectscope.pipeline import run_pipeline  # noqa: E402
 
+def pretty(value: object) -> str:
+    """Human-readable value for the web UI; keep raw JSON keys technical."""
+    if value is None:
+        return "-"
+    return str(value).replace("_", " ")
+
+
 st.set_page_config(page_title="DefectScope", page_icon="🔬", layout="wide")
 st.title("DefectScope")
 st.caption("Bulk STEM image → candidate 3D structure → SIREN defect analysis")
@@ -102,21 +109,21 @@ if error:
     st.error(error)
 
 if result is not None:
-    st.subheader("Candidate ranking")
+    st.subheader("候选排序")
     rows = []
     for c in result.candidates:
         rows.append({
-            "candidate": c.id,
-            "zone": c.zone_axis or "-",
-            "score": None if c.score is None else round(c.score, 5),
-            "lattice error": None if c.lattice_error is None else round(c.lattice_error, 5),
-            "pattern": None if c.pattern_score is None else round(c.pattern_score, 4),
-            "2D lengths (Å)": " / ".join(f"{v:.3f}" for v in c.lattice_lengths_angstrom),
-            "composition": c.composition or "",
-            "notes": "; ".join(c.notes),
+            "候选": pretty(c.id),
+            "Zone": c.zone_axis or "-",
+            "综合得分": None if c.score is None else round(c.score, 5),
+            "晶格误差": None if c.lattice_error is None else round(c.lattice_error, 5),
+            "投影相似度": None if c.pattern_score is None else round(c.pattern_score, 4),
+            "2D 晶格长度 (Å)": " / ".join(f"{v:.3f}" for v in c.lattice_lengths_angstrom),
+            "组成": c.composition or "",
+            "说明": pretty("; ".join(c.notes)),
         })
     st.dataframe(rows, use_container_width=True, hide_index=True)
-    st.write(f"selected: **{result.selected_candidate or '-'}**")
+    st.write(f"选中：**{pretty(result.selected_candidate)}**")
     for warning in result.warnings:
         if warning.startswith("no user CIF was supplied"):
             # Auto-mode status is already clear from the sidebar; keep it in
@@ -130,7 +137,7 @@ if result is not None:
         st.warning(warning)
 
     if shown_image is not None:
-        st.image(shown_image, caption="STEM input", width=520)
+        st.image(shown_image, caption="输入 STEM 图像", width=520)
 
     if result.siren is not None:
         st.subheader("SIREN")
@@ -139,15 +146,15 @@ if result is not None:
         else:
             sm = result.siren.summary or {}
             c1, c2, c3, c4, c5 = st.columns(5)
-            c1.metric("reference", sm.get("reference_state", "-"))
-            c2.metric("quality", sm.get("reference_quality", "-"))
-            c3.metric("atoms", sm.get("n_atoms", "-"))
-            c4.metric("flag atoms", sm.get("n_atom_flags_all", "-"))
-            c5.metric("ghosts", sm.get("n_ghosts", "-"))
-            with st.expander("SIREN summary JSON"):
+            c1.metric("参考状态", pretty(sm.get("reference_state", "-")))
+            c2.metric("参考质量", pretty(sm.get("reference_quality", "-")))
+            c3.metric("原子数", sm.get("n_atoms", "-"))
+            c4.metric("标记原子", sm.get("n_atom_flags_all", "-"))
+            c5.metric("ghost 行", sm.get("n_ghosts", "-"))
+            with st.expander("SIREN 摘要 JSON（保留原始字段名）"):
                 st.json(sm)
     else:
         st.info("本次没有运行 SIREN。")
 
-    with st.expander("Raw result JSON"):
+    with st.expander("完整结果 JSON（保留原始字段名）"):
         st.json(json.loads(result.model_dump_json()))
