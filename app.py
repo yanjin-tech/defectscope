@@ -17,6 +17,7 @@ import streamlit as st  # noqa: E402
 
 from defectscope.contracts import RunRequest  # noqa: E402
 from defectscope.pipeline import run_pipeline  # noqa: E402
+from defectscope.viewer import structure_figure  # noqa: E402
 
 def pretty(value: object) -> str:
     """Human-readable value for the web UI; keep raw JSON keys technical."""
@@ -54,7 +55,6 @@ with st.sidebar:
         disabled=pixel_size is None)
     if pixel_size is None:
         st.caption("请先填写实验图的 Å/pixel；没有标尺无法进行定量 2D 晶格匹配。")
-    st.caption("候选结构由系统根据化学式自动生成，不需要上传 CIF；SIREN 本身做缺陷识别时仍不需要参考结构。")
 
 if "defectscope_result" not in st.session_state:
     st.session_state["defectscope_result"] = None
@@ -139,11 +139,6 @@ if result is not None:
             summary_lines.append(
                 f"- 图像 2D 晶格：a = {lengths[0]:.3f} Å，"
                 f"b = {lengths[1]:.3f} Å，夹角 {lattice.get('angle_deg', 0):.2f}°")
-            if min(lengths) < 1.0:
-                summary_lines.append(
-                    "- 注意：检测到小于 1 Å 的 2D 晶格周期；这通常表示 "
-                    "Å/pixel 标尺或图像缩放比例有问题（论文原始数据参数不一定"
-                    "适用于下载的插图/截图）。")
     selected = next(
         (c for c in result.candidates if c.id == result.selected_candidate),
         None)
@@ -174,6 +169,61 @@ if result is not None:
             f"{sm.get('n_flag_line', '-')}/{sm.get('n_flag_plane', '-')}/"
             f"{sm.get('n_flag_volume', '-')}")
     st.markdown("\n".join(summary_lines))
+    toast_messages = []
+    if lattice:
+        lengths = lattice.get("lengths") or []
+        if len(lengths) == 2 and min(lengths) < 1.0:
+            toast_messages.append((
+                "检测到小于 1 Å 的 2D 晶格周期；请检查 Å/pixel 或图像是否被缩放。",
+                "⚠️"))
+    for warning in result.warnings:
+        if warning.startswith("no user CIF was supplied"):
+            continue
+        if warning.startswith("top two candidates"):
+            toast_messages.append((
+                "前两个候选得分几乎相同，当前选中的结构存在歧义。", "⚠️"))
+            continue
+        if warning.startswith("automatic 3D candidate generation produced no structure"):
+            toast_messages.append((
+                "自动生成 3D 候选失败：请检查 Å/pixel，或尝试把空间群留空。",
+                "⚠️"))
+            continue
+        if warning.startswith("no candidate 3D structure was supplied or generated"):
+            continue
+        toast_messages.append((str(warning), "⚠️"))
+    toast_key = f"defectscope_toast_{result.run_id}"
+    if toast_messages and not st.session_state.get(toast_key):
+        for message, icon in toast_messages:
+            st.toast(message, icon=icon)
+        st.session_state[toast_key] = True
+
+    viewer_candidate = selected
+    if viewer_candidate is None and result.candidates:
+        viewer_candidate = result.candidates[0]
+
+    left, right = st.columns([1, 1], gap="large")
+    with left:
+        if shown_image is not None:
+            st.image(shown_image, caption="输入 STEM 图像", use_container_width=True)
+        else:
+            st.info("没有可显示的输入图像。")
+    with right:
+        if viewer_candidate is not None:
+            source = Path(viewer_candidate.source)
+            if source.exists():
+                try:
+                    fig = structure_figure(source)
+                    st.plotly_chart(
+                        fig, use_container_width=True,
+                        config={"displayModeBar": True, "scrollZoom": True})
+                    st.caption("拖动旋转，滚轮缩放")
+                except Exception as exc:  # noqa: BLE001
+                    st.error(f"3D 结构显示失败：{exc}")
+            else:
+                st.info("候选结构文件不存在。")
+        else:
+            st.info("没有可显示的 3D 候选结构。")
+
     st.subheader("候选排序")
     rows = []
     for c in result.candidates:
@@ -189,30 +239,9 @@ if result is not None:
         })
     st.dataframe(rows, use_container_width=True, hide_index=True)
     st.write(f"选中：**{pretty(result.selected_candidate)}**")
-    for warning in result.warnings:
-        if warning.startswith("no user CIF was supplied"):
-            # Auto-mode status is already clear from the sidebar; keep it in
-            # the backend log/JSON but do not present it as a warning.
-            continue
-        if warning.startswith("top two candidates"):
-            st.warning(
-                "前两个候选得分几乎相同，当前选中的结构存在歧义；"
-                "这表示单张投影不能唯一确定 3D 结构，不是运行失败。")
-            continue
-        if warning.startswith("automatic 3D candidate generation produced no structure"):
-            st.warning(
-                "自动生成 3D 候选失败：当前图像晶格与化学式/空间群不兼容。"
-                "请先检查 Å/pixel 是否填错；如果原始标尺是 nm/pixel，需要乘以 10。"
-                "也可以尝试把空间群留空（0）。")
-            continue
-        if warning.startswith("no candidate 3D structure was supplied or generated"):
-            continue
-        st.warning(warning)
-
-    if shown_image is not None:
-        st.image(shown_image, caption="输入 STEM 图像", width=520)
 
     if result.siren is not None:
+
         st.subheader("SIREN")
         if not result.siren.ok:
             st.error(result.siren.error or "SIREN failed")
@@ -226,8 +255,5 @@ if result is not None:
             c5.metric("ghost 行", sm.get("n_ghosts", "-"))
             with st.expander("SIREN 摘要 JSON（保留原始字段名）"):
                 st.json(sm)
-    else:
-        st.info("本次没有运行 SIREN。")
-
     with st.expander("完整结果 JSON（保留原始字段名）"):
         st.json(json.loads(result.model_dump_json()))
