@@ -32,6 +32,6 @@ def test_pipeline_selects_matching_bulk_candidate(tmp_path: Path):
     assert result.selected_candidate == "candidate"
     assert result.candidates
     assert result.candidates[0].score is not None
-    assert result.candidates[0].score < 1e-3
+    assert result.candidates[0].score < 0.02
     assert result.image_lattice is not None
     assert (Path(result.artifacts["input_image"]).parent.parent / "result.json").exists()

@@ -22,7 +22,8 @@ PYTHONPATH=src python3 -m defectscope run \
   --image examples/simple_cubic_projection.png \
   --pixel-size 0.2 \
   --elements Cu \
-  --candidate examples/simple_cubic.cif \
+  --composition Cu \
+  --space-group 221 \
   --no-siren
 ```
 
@@ -45,13 +46,19 @@ file payloads.
 
 ## Current scope and limitations
 
-- v0.1 ranks **provided** 3D candidates; it does not yet generate a 3D
-  structure from an unknown composition.
+- v0.2 adds an automatic PyXtal candidate-generation baseline from
+  composition (optional space group); manual CIF input remains available to
+  the API but is no longer required in the browser.
 - Projection ranking is a geometric/atomic-column baseline, not a full
   multislice STEM simulation.
 - A single projection leaves depth/stacking ambiguity; tied candidates are
   reported as warnings.
 - `pixel_size_angstrom` is required for quantitative 2D lattice matching.
+- The automatic PyXtal baseline is a geometric candidate generator, not a
+  learned bulk structure predictor; image pattern ranking is still approximate.
+- SIREN receives an ideal candidate structure in this slice; producing an
+  image-derived **observed** 3D structure for SIREN remains the next major
+  reconstruction step.
 - `abtem`, AutoMat, and STEM2Crystal model adapters are not integrated in this
   first slice.
 

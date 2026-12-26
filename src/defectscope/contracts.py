@@ -44,6 +44,8 @@ class CandidateScore(BaseModel):
     composition: Optional[str] = None
     zone_axis: Optional[str] = None
     score: Optional[float] = None
+    lattice_error: Optional[float] = None
+    pattern_score: Optional[float] = None
     lattice_lengths_angstrom: List[float] = Field(default_factory=list)
     lattice_angle_deg: Optional[float] = None
     notes: List[str] = Field(default_factory=list)

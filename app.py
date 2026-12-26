@@ -28,21 +28,20 @@ with st.sidebar:
         "STEM 图像 (PNG/TIFF/JPEG)",
         type=["png", "jpg", "jpeg", "tif", "tiff"],
     )
-    candidate_file = st.file_uploader(
-        "候选 3D 结构 (CIF/POSCAR/VASP/XYZ)",
-        type=["cif", "poscar", "vasp", "xyz", "extxyz"],
-    )
     pixel_size = st.number_input(
         "Å / pixel", min_value=0.001, value=0.2, step=0.01, format="%.4f")
     elements = st.text_input("元素（空格分隔）", value="Cu")
-    composition = st.text_input("化学式（可选）", value="Cu")
+    composition = st.text_input("化学式（自动生成 3D 候选）", value="Cu")
+    space_group = st.number_input(
+        "空间群（可选，0 = 自动尝试常见空间群）",
+        min_value=0, max_value=230, value=0, step=1)
     mode = st.selectbox("成像模式", ["HAADF", "iDPC", "ABF", "other"])
     zones = st.text_input("Zone axes（可选）", value="001")
     run_siren = st.checkbox("运行 SIREN", value=True)
     run_demo = st.button("加载示例并运行", use_container_width=True)
     run_upload = st.button("运行上传的 DefectScope", use_container_width=True)
 
-    st.caption("v0.1 需要候选结构或候选库；单张 STEM 投影存在深度/堆垛歧义。")
+    st.caption("候选结构由系统根据化学式自动生成，不需要上传 CIF；SIREN 本身做缺陷识别时仍不需要参考结构。")
 
 if "defectscope_result" not in st.session_state:
     st.session_state["defectscope_result"] = None
@@ -53,7 +52,6 @@ error = None
 
 if run_demo:
     demo_image = ROOT / "examples" / "simple_cubic_projection.png"
-    demo_candidate = ROOT / "examples" / "simple_cubic.cif"
     try:
         with st.spinner("正在运行示例：图像分析 → 候选排序 → SIREN，请等待……"):
             st.session_state["defectscope_result"] = run_pipeline(
@@ -62,8 +60,8 @@ if run_demo:
                     pixel_size_angstrom=0.2,
                     elements=["Cu"],
                     composition="Cu",
+                    space_group=221,
                     imaging_mode="HAADF",
-                    candidate_cifs=[str(demo_candidate)],
                     zone_axes=["001"],
                     run_siren=True,
                     output_root=str(Path(tempfile.gettempdir()) / "defectscope_runs"),
@@ -84,15 +82,12 @@ if run_upload:
                 "pixel_size_angstrom": pixel_size if pixel_size > 0 else None,
                 "elements": [x for x in elements.split() if x],
                 "composition": composition or None,
+                "space_group": int(space_group) if int(space_group) > 0 else None,
                 "imaging_mode": mode,
                 "zone_axes": [x for x in zones.split() if x],
                 "run_siren": run_siren,
                 "output_root": str(Path(tempfile.gettempdir()) / "defectscope_runs"),
             }
-            if candidate_file is not None:
-                payload["candidate_cif_base64"] = base64.b64encode(
-                    candidate_file.getvalue()).decode("ascii")
-                payload["candidate_filename"] = candidate_file.name
             with st.spinner("正在运行 DefectScope，请等待……"):
                 st.session_state["defectscope_result"] = run_pipeline(
                     RunRequest(**payload))
@@ -113,7 +108,9 @@ if result is not None:
         rows.append({
             "candidate": c.id,
             "zone": c.zone_axis or "-",
-            "lattice error": None if c.score is None else round(c.score, 5),
+            "score": None if c.score is None else round(c.score, 5),
+            "lattice error": None if c.lattice_error is None else round(c.lattice_error, 5),
+            "pattern": None if c.pattern_score is None else round(c.pattern_score, 4),
             "2D lengths (Å)": " / ".join(f"{v:.3f}" for v in c.lattice_lengths_angstrom),
             "composition": c.composition or "",
             "notes": "; ".join(c.notes),

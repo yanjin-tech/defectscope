@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .candidates import Candidate, candidate_paths, load_candidates
+from .generators import generate_auto_candidates
 from .contracts import CandidateScore, RunRequest, RunResult, SirenResult
 from .image import (
     decode_image_base64, image_metrics, load_image, preprocess_image, save_png,
@@ -104,10 +105,27 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
             elements=request.elements,
             composition=request.composition,
         )
+    if not candidates and request.composition:
+        try:
+            candidates = generate_auto_candidates(
+                request.composition,
+                paths.candidates,
+                space_group=request.space_group,
+                image_lattice=image_lattice,
+            )
+            if candidates:
+                warnings.append(
+                    f"no user CIF was supplied; generated {len(candidates)} "
+                    "automatic 3D candidates from the composition (PyXtal baseline)")
+            else:
+                warnings.append(
+                    "automatic 3D candidate generation produced no structure")
+        except Exception as exc:
+            warnings.append(f"automatic 3D candidate generation failed: {exc}")
     if not candidates:
         warnings.append(
-            "no candidate 3D structure was supplied or matched; "
-            "DefectScope v1 needs a 3D prior/candidate library")
+            "no candidate 3D structure was supplied or generated; "
+            "DefectScope v0.2 needs a composition and/or a 3D candidate library")
         for p in candidate_files:
             artifacts.setdefault("candidate_inputs", str(p))
 
@@ -119,6 +137,7 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
         image_shape=tuple(prepared.shape),
         zone_axes=request.zone_axes,
         imaging_mode=request.imaging_mode,
+        observed_image=prepared,
     ) if candidates else []
     candidate_rows: List[CandidateScore] = []
     for row in ranked:
@@ -130,6 +149,8 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
             composition=candidate.composition,
             zone_axis=row.get("zone_axis"),
             score=row.get("score"),
+            lattice_error=row.get("lattice_error"),
+            pattern_score=row.get("pattern_score"),
             lattice_lengths_angstrom=list(lattice.get("lengths", [])),
             lattice_angle_deg=lattice.get("angle_deg"),
             notes=list(row.get("notes", [])),
