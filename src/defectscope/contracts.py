@@ -66,6 +66,7 @@ class RunResult(BaseModel):
     warnings: List[str] = Field(default_factory=list)
     image_metrics: Dict[str, Any] = Field(default_factory=dict)
     image_lattice: Optional[Dict[str, Any]] = None
+    observed: Optional[Dict[str, Any]] = None
     candidates: List[CandidateScore] = Field(default_factory=list)
     selected_candidate: Optional[str] = None
     siren: Optional[SirenResult] = None

@@ -270,6 +270,9 @@ class _PeriodicTree:
             return out_d, out_i
         kq = min(k + 8, len(self.owner))
         d, idx = self.tree.query(self.box.wrap(query_points), k=kq)
+        if kq == 1:
+            d = d[:, None]
+            idx = idx[:, None]
         own = self.owner[idx]
         if exclude_self:
             if self_indices is None:
@@ -278,6 +281,7 @@ class _PeriodicTree:
                 self_index = np.asarray(self_indices, dtype=np.int64)
             valid = own != self_index[:, None]
         else:
+            self_index = None
             valid = np.ones_like(own, dtype=bool)
         out_d = np.full((len(query_points), k), np.inf)
         out_i = np.full((len(query_points), k), -1, dtype=np.int64)
@@ -313,6 +317,42 @@ class _PeriodicTree:
             if indices:
                 out_d[row, :len(indices)] = distances
                 out_i[row, :len(indices)] = indices
+        # Periodic images of one owner can crowd the first kq candidates in
+        # a thin cell (for example a 2D sheet with a short out-of-plane
+        # period).  Retry only the rows that still lack neighbours with a
+        # wider candidate window.
+        missing_rows = np.flatnonzero((out_i < 0).any(axis=1))
+        while len(missing_rows) and kq < len(self.owner):
+            kq = min(len(self.owner), max(kq + 1, 2 * kq))
+            d2, idx2 = self.tree.query(
+                self.box.wrap(query_points[missing_rows]), k=kq)
+            if kq == 1:
+                d2 = d2[:, None]
+                idx2 = idx2[:, None]
+            own2 = self.owner[idx2]
+            for local_row, row in enumerate(missing_rows):
+                if exclude_self:
+                    ok = own2[local_row] != self_index[int(row)]
+                else:
+                    ok = np.ones(len(own2[local_row]), dtype=bool)
+                seen = set()
+                distances = []
+                indices = []
+                for col in np.flatnonzero(ok):
+                    owner = int(own2[local_row, col])
+                    if owner in seen:
+                        continue
+                    seen.add(owner)
+                    distances.append(float(d2[local_row, col]))
+                    indices.append(owner)
+                    if len(indices) == k:
+                        break
+                out_d[row] = np.inf
+                out_i[row] = -1
+                if indices:
+                    out_d[row, :len(indices)] = distances
+                    out_i[row, :len(indices)] = indices
+            missing_rows = missing_rows[(out_i[missing_rows] < 0).any(axis=1)]
         return out_d, out_i
 
     def knn(

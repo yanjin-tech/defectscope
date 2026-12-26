@@ -1,8 +1,9 @@
-"""Run SIREN on a selected candidate structure."""
+"""Run SIREN on a selected candidate or observed structure."""
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
@@ -47,6 +48,52 @@ def run_siren(
         detector = StructuralAnomalyDetector(
             input_path=str(siren_input),
             output_path=str(extxyz),
+        )
+        summary = detector.run()
+        return {
+            "ok": True,
+            "summary": summary,
+            "input_path": str(siren_input),
+            "output_path": str(extxyz),
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "summary": None,
+            "input_path": None,
+            "output_path": None,
+            "error": str(exc),
+        }
+
+
+def run_siren_observed(
+        structure_path: str | Path,
+        out_dir: str | Path,
+        *,
+        lattice_result: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Run SIREN directly on an observed extxyz structure.
+
+    The extxyz file keeps the exact lattice orientation in which the observed
+    structure and its image-derived lattice model were built, so the file is
+    passed through without a CIF round trip.
+    """
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    try:
+        source = Path(structure_path)
+        siren_input = out / f"siren_input{source.suffix or '.xyz'}"
+        shutil.copy2(source, siren_input)
+        src = _siren_src()
+        if str(src) not in sys.path:
+            sys.path.insert(0, str(src))
+        from siren import StructuralAnomalyDetector
+
+        extxyz = out / "siren_output.xyz"
+        detector = StructuralAnomalyDetector(
+            input_path=str(siren_input),
+            output_path=str(extxyz),
+            lattice_result=lattice_result,
         )
         summary = detector.run()
         return {

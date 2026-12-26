@@ -21,7 +21,7 @@ def test_auto_generator_uses_image_lattice():
     assert all(c.path.exists() for c in candidates)
 
 
-def test_pipeline_runs_without_user_cif(tmp_path: Path):
+def test_pipeline_builds_observed_structure_without_user_cif(tmp_path: Path):
     result = run_pipeline(
         RunRequest(
             image_path="examples/simple_cubic_projection.png",
@@ -33,7 +33,10 @@ def test_pipeline_runs_without_user_cif(tmp_path: Path):
         ),
         root=tmp_path / "runs",
     )
-    assert result.selected_candidate is not None
-    assert result.selected_candidate.startswith("auto_221_")
-    assert result.candidates[0].score is not None
-    assert any("automatic 3D candidates" in w for w in result.warnings)
+    assert result.observed is not None
+    assert result.observed["ok"] is True
+    assert result.observed["n_columns"] > 0
+    assert result.observed["n_sites"] >= result.observed["n_columns"]
+    assert result.selected_candidate is None
+    assert Path(result.artifacts["observed_cif"]).exists()
+    assert Path(result.artifacts["observed_xyz"]).exists()

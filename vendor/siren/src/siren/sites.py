@@ -1217,16 +1217,20 @@ def _complete_cell_origins(
     """
     if len(representative) >= int(n_expected) or len(representative) == 0:
         return representative
-    supercell = np.linalg.inv(cell_matrix) @ box.cell
+    # cell_matrix columns are the cell vectors; box.cell rows are the box
+    # vectors, so box.cell = supercell @ cell_matrix.T.  Expressing the box
+    # in the cell basis and the cell translations in the box basis both
+    # need the same transpose, which matters for non-orthogonal cells.
+    supercell = box.cell @ np.linalg.inv(cell_matrix).T
     rounded = np.rint(supercell)
     if np.max(np.abs(supercell - rounded)) > 1e-6:
         return representative
     determinant = int(round(abs(float(np.linalg.det(rounded)))))
     if determinant != int(n_expected) or determinant <= 0:
         return representative
-    inverse = np.linalg.inv(supercell)
+    inverse = np.linalg.inv(rounded)
     corners = np.array(list(itertools.product((0.0, 1.0), repeat=3)))
-    bounds = corners @ supercell.T
+    bounds = corners @ rounded
     low = np.floor(bounds.min(axis=0)).astype(int) - 1
     high = np.ceil(bounds.max(axis=0)).astype(int) + 1
     origins = list(representative)
@@ -1235,7 +1239,7 @@ def _complete_cell_origins(
             range(low[1], high[1] + 1),
             range(low[2], high[2] + 1)):
         cell = np.asarray(cell, dtype=float)
-        fractional = inverse @ cell
+        fractional = cell @ inverse
         if np.any(fractional < -1e-8) or np.any(fractional >= 1.0 - 1e-8):
             continue
         candidate = box.wrap(

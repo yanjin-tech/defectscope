@@ -29,7 +29,7 @@ def pretty(value: object) -> str:
 
 st.set_page_config(page_title="DefectScope", page_icon="🔬", layout="wide")
 st.title("DefectScope")
-st.caption("Bulk STEM image → candidate 3D structure → SIREN defect analysis")
+st.caption("STEM 图像 → 整幅图像观测大结构（一个周期超胞）→ SIREN 缺陷识别")
 
 with st.sidebar:
     st.header("输入")
@@ -55,7 +55,7 @@ with st.sidebar:
         "运行上传的 DefectScope", use_container_width=True)
     if pixel_size is None:
         st.caption("Å/pixel 留空时使用像素相对单位；填真实标尺后输出绝对 Å。")
-    st.caption("build: 2026-12-26 fallback")
+    st.caption("build: 2026-12-26 observed")
 
 if "defectscope_result" not in st.session_state:
     st.session_state["defectscope_result"] = None
@@ -141,6 +141,21 @@ if result is not None:
             summary_lines.append(
                 f"- 图像 2D 晶格：a = {lengths[0]:.3f} {unit}，"
                 f"b = {lengths[1]:.3f} {unit}，夹角 {lattice.get('angle_deg', 0):.2f}°")
+    obs = result.observed or {}
+    if obs.get("ok"):
+        unit_label = "Å" if obs.get("unit") == "angstrom" else "相对单位"
+        cell_lengths = obs.get("cell_lengths") or [0, 0, 0]
+        repeats = obs.get("cell_repeats") or [0, 0]
+        summary_lines.append(
+            f"- 观测大结构（整幅图像周期超胞）：{obs.get('n_sites', 0)} 个晶格位点，"
+            f"实测原子列 {obs.get('n_columns', 0)} 个，"
+            f"缺失列/空位 {obs.get('n_vacancies', 0)} 个"
+            f"（{100.0 * float(obs.get('vacancy_fraction', 0.0)):.1f}%）；"
+            f"大单胞 {repeats[0]} × {repeats[1]} 个原胞"
+            f"（{cell_lengths[0]:.2f} × {cell_lengths[1]:.2f} {unit_label}）")
+    elif obs.get("reason"):
+        summary_lines.append(
+            f"- 观测大结构：未生成（{pretty(obs.get('reason'))}）")
     selected = next(
         (c for c in result.candidates if c.id == result.selected_candidate),
         None)
@@ -153,6 +168,9 @@ if result is not None:
             if selected.pattern_score is not None:
                 line += f"，投影相似度 {selected.pattern_score:.3f}"
         summary_lines.append(line)
+    elif obs.get("ok"):
+        summary_lines.append(
+            "- 3D 候选：已跳过，SIREN 直接分析右侧的观测大结构")
     else:
         summary_lines.append("- 3D 候选：未生成")
     if result.siren is None:
@@ -166,7 +184,7 @@ if result is not None:
             f"参考质量 {pretty(sm.get('reference_quality'))}；"
             f"原子数 {sm.get('n_atoms', '-')}，"
             f"标记原子 {sm.get('n_atom_flags_all', '-')}，"
-            f"ghost 行 {sm.get('n_ghosts', '-')}；"
+            f"空位 ghost 行 {sm.get('n_ghosts', '-')}；"
             f"点/线/面/体 = {sm.get('n_flag_point', '-')}/"
             f"{sm.get('n_flag_line', '-')}/{sm.get('n_flag_plane', '-')}/"
             f"{sm.get('n_flag_volume', '-')}")
@@ -180,6 +198,8 @@ if result is not None:
                 "⚠️"))
     for warning in result.warnings:
         if warning.startswith("no user CIF was supplied"):
+            continue
+        if warning.startswith("the observed cell is one 2D layer"):
             continue
         if warning.startswith("top two candidates"):
             toast_messages.append((
@@ -199,9 +219,35 @@ if result is not None:
             st.toast(message, icon=icon)
         st.session_state[toast_key] = True
 
-    viewer_candidate = selected
-    if viewer_candidate is None and result.candidates:
-        viewer_candidate = result.candidates[0]
+    observed_cif = (
+        (obs.get("paths") or {}).get("observed_cif")
+        if obs.get("ok") else None
+    )
+    candidate_source = None
+    if selected is not None:
+        candidate_source = selected.source
+    elif result.candidates:
+        candidate_source = result.candidates[0].source
+    viewer_options = []
+    if observed_cif and Path(observed_cif).exists():
+        viewer_options.append("观测大结构")
+    if candidate_source and Path(candidate_source).exists():
+        viewer_options.append("理想候选（参考）")
+    viewer_path = None
+    viewer_label = ""
+    if len(viewer_options) > 1:
+        viewer_choice = st.radio(
+            "右侧结构", viewer_options, horizontal=True,
+            label_visibility="collapsed")
+        viewer_label = viewer_choice
+        viewer_path = (
+            observed_cif if viewer_choice == "观测大结构"
+            else candidate_source)
+    elif viewer_options:
+        viewer_label = viewer_options[0]
+        viewer_path = (
+            observed_cif if viewer_label == "观测大结构"
+            else candidate_source)
 
     left, right = st.columns([1, 1], gap="large")
     with left:
@@ -210,49 +256,67 @@ if result is not None:
         else:
             st.info("没有可显示的输入图像。")
     with right:
-        if viewer_candidate is not None:
-            source = Path(viewer_candidate.source)
-            if source.exists():
-                try:
-                    viewer_mode = st.radio(
-                        "3D 视图", ["MatterViz", "Plotly"],
-                        horizontal=True, label_visibility="collapsed")
-                    if viewer_mode == "MatterViz":
-                        components.html(
-                            matterviz_html(source), height=580,
-                            scrolling=False)
-                    else:
-                        fig = structure_figure(source)
-                        st.plotly_chart(
-                            fig, use_container_width=True,
-                            config={"displayModeBar": True, "scrollZoom": True})
-                    st.caption("拖动旋转，滚轮缩放；MatterViz 支持键、晶胞和测量控制")
-                except Exception as exc:  # noqa: BLE001
-                    st.error(f"3D 结构显示失败：{exc}")
-            else:
-                st.info("候选结构文件不存在。")
+        if viewer_path and Path(viewer_path).exists():
+            try:
+                viewer_mode = st.radio(
+                    "显示引擎", ["MatterViz", "Plotly"],
+                    horizontal=True, label_visibility="collapsed")
+                if viewer_mode == "MatterViz":
+                    components.html(
+                        matterviz_html(viewer_path), height=580,
+                        scrolling=False)
+                else:
+                    fig = structure_figure(viewer_path)
+                    st.plotly_chart(
+                        fig, use_container_width=True,
+                        config={"displayModeBar": True, "scrollZoom": True})
+                if viewer_label == "观测大结构":
+                    st.caption(
+                        "观测大结构：整幅图像的最大晶格周期超胞（显示实测原子列；"
+                        "缺失列见下方叠加图）；拖动旋转，滚轮缩放")
+                else:
+                    st.caption(
+                        "理想候选结构（仅作参考）；拖动旋转，滚轮缩放")
+            except Exception as exc:  # noqa: BLE001
+                st.error(f"3D 结构显示失败：{exc}")
+        elif viewer_options:
+            st.info("结构文件不存在。")
         else:
-            st.info("没有可显示的 3D 候选结构。")
+            st.info("没有可显示的 3D 结构。")
 
-    st.subheader("候选排序")
-    rows = []
-    for c in result.candidates:
-        rows.append({
-            "候选": pretty(c.id),
-            "Zone": c.zone_axis or "-",
-            "综合得分": None if c.score is None else round(c.score, 5),
-            "晶格误差": None if c.lattice_error is None else round(c.lattice_error, 5),
-            "投影相似度": None if c.pattern_score is None else round(c.pattern_score, 4),
-            "2D 晶格长度 (Å)": " / ".join(f"{v:.3f}" for v in c.lattice_lengths_angstrom),
-            "组成": c.composition or "",
-            "说明": pretty("; ".join(c.notes)),
-        })
-    st.dataframe(rows, use_container_width=True, hide_index=True)
-    st.write(f"选中：**{pretty(result.selected_candidate)}**")
+    observed_overlay = (
+        (obs.get("paths") or {}).get("observed_overlay")
+        if obs.get("ok") else None
+    )
+    if observed_overlay and Path(observed_overlay).exists():
+        with st.expander("观测位点叠加图（蓝=观测原子列，红=缺失列，橙=偏移列）"):
+            st.image(
+                observed_overlay,
+                caption="绿色轮廓为观测大单胞；整幅图像被当作一个周期超胞处理",
+                use_container_width=True)
+
+    if result.candidates:
+        st.subheader("候选排序（理想晶体参考）")
+        rows = []
+        for c in result.candidates:
+            rows.append({
+                "候选": pretty(c.id),
+                "Zone": c.zone_axis or "-",
+                "综合得分": None if c.score is None else round(c.score, 5),
+                "晶格误差": None if c.lattice_error is None else round(c.lattice_error, 5),
+                "投影相似度": None if c.pattern_score is None else round(c.pattern_score, 4),
+                "2D 晶格长度 (Å)": " / ".join(f"{v:.3f}" for v in c.lattice_lengths_angstrom),
+                "组成": c.composition or "",
+                "说明": pretty("; ".join(c.notes)),
+            })
+        st.dataframe(rows, use_container_width=True, hide_index=True)
+        st.write(f"选中：**{pretty(result.selected_candidate)}**")
 
     if result.siren is not None:
 
         st.subheader("SIREN")
+        if obs.get("ok"):
+            st.caption("SIREN 输入：右侧的观测大结构（整幅图像周期超胞）")
         if not result.siren.ok:
             st.error(result.siren.error or "SIREN failed")
         else:
@@ -262,7 +326,7 @@ if result is not None:
             c2.metric("参考质量", pretty(sm.get("reference_quality", "-")))
             c3.metric("原子数", sm.get("n_atoms", "-"))
             c4.metric("标记原子", sm.get("n_atom_flags_all", "-"))
-            c5.metric("ghost 行", sm.get("n_ghosts", "-"))
+            c5.metric("空位 ghost 行", sm.get("n_ghosts", "-"))
             with st.expander("SIREN 摘要 JSON（保留原始字段名）"):
                 st.json(sm)
     with st.expander("完整结果 JSON（保留原始字段名）"):

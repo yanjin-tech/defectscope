@@ -13,9 +13,10 @@ from .image import (
     decode_image_base64, image_metrics, load_image, preprocess_image, save_png,
 )
 from .lattice2d import detect_lattice_2d
+from .observed import build_observed_structure
 from .ranking import rank_candidates
 from .run_store import create_run, write_json
-from .siren_bridge import run_siren
+from .siren_bridge import run_siren, run_siren_observed
 
 
 def _jsonable(value: Any) -> Any:
@@ -91,7 +92,47 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
             "pixel_size_angstrom not supplied; using arbitrary pixel units "
             "(relative lattice scale only)")
 
-    # 3. Candidate ingestion.
+    # 2b. Image-derived full-field observed structure.
+    observed_summary: Optional[Dict[str, Any]] = None
+    observed_lattice_spec: Optional[Dict[str, Any]] = None
+    observed_ok = False
+    if image_lattice is not None:
+        try:
+            observed = build_observed_structure(
+                prepared,
+                image_lattice,
+                request.pixel_size_angstrom,
+                elements=request.elements,
+                composition=request.composition,
+                output_dir=paths.image_lattice,
+                stem="observed_structure",
+            )
+        except Exception as exc:  # noqa: BLE001
+            observed = {
+                "ok": False,
+                "reason": f"observed reconstruction failed: {exc}",
+            }
+        if observed.get("ok"):
+            observed_ok = True
+            observed_lattice_spec = observed.get("_lattice_spec")
+            observed_summary = {
+                key: _jsonable(value)
+                for key, value in observed.items()
+                if key not in {"_lattice_spec", "sites"}
+            }
+            for key, value in (observed.get("paths") or {}).items():
+                artifacts[key] = str(value)
+            write_json(
+                paths.image_lattice / "observed_summary.json",
+                observed_summary,
+            )
+            warnings.extend(str(item) for item in observed.get("warnings", []))
+        elif observed.get("reason"):
+            warnings.append(
+                f"observed large structure not built: {observed['reason']}")
+
+    # 3. Candidate ingestion.  Automatic ideal-crystal candidates are only a
+    # fallback when the image-derived observed structure is unavailable.
     explicit = list(request.candidate_cifs)
     if request.candidate_cif_base64:
         candidate_file = _write_base64_candidate(
@@ -106,7 +147,7 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
             elements=request.elements,
             composition=request.composition,
         )
-    if not candidates and request.composition:
+    if not candidates and request.composition and not observed_ok:
         try:
             candidates = generate_auto_candidates(
                 request.composition,
@@ -123,14 +164,14 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
                     "automatic 3D candidate generation produced no structure")
         except Exception as exc:
             warnings.append(f"automatic 3D candidate generation failed: {exc}")
-    if not candidates:
+    if not candidates and not observed_ok:
         warnings.append(
             "no candidate 3D structure was supplied or generated; "
             "DefectScope v0.2 needs a composition and/or a 3D candidate library")
         for p in candidate_files:
             artifacts.setdefault("candidate_inputs", str(p))
 
-    # 4. Projection ranking.
+    # 4. Projection ranking (reference comparison when candidates exist).
     ranked = rank_candidates(
         image_lattice,
         candidates,
@@ -170,25 +211,47 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
                     "top two candidates are nearly tied; the selected structure "
                     "should be reviewed as an ambiguous 3D reconstruction")
 
-    # 5. SIREN bridge.
+    # 5. SIREN bridge.  The observed large structure is the primary input;
+    # an ideal candidate is only a fallback when no observed structure exists
+    # or the observed run fails.
     siren_result: Optional[SirenResult] = None
-    if request.run_siren and selected and candidates:
-        selected_candidate = next(c for c in candidates if c.id == selected)
-        raw = run_siren(
-            selected_candidate.path,
-            paths.siren,
-            supercell=request.siren_supercell,
-        )
-        siren_result = SirenResult(
-            ok=bool(raw.get("ok")),
-            summary=_jsonable(raw.get("summary")),
-            input_path=raw.get("input_path"),
-            output_path=raw.get("output_path"),
-            error=raw.get("error"),
-        )
-        write_json(paths.siren / "siren_result.json", siren_result.model_dump())
-        if raw.get("output_path"):
-            artifacts["siren_output"] = str(raw["output_path"])
+    if request.run_siren:
+        raw: Optional[Dict[str, Any]] = None
+        observed_source = None
+        if observed_ok and observed_summary and observed_lattice_spec is not None:
+            observed_source = (
+                (observed_summary.get("paths") or {}).get("observed_xyz"))
+            if observed_source:
+                raw = run_siren_observed(
+                    observed_source,
+                    paths.siren,
+                    lattice_result=observed_lattice_spec,
+                )
+        if (raw is None or not raw.get("ok")) and selected and candidates:
+            selected_candidate = next(c for c in candidates if c.id == selected)
+            fallback = run_siren(
+                selected_candidate.path,
+                paths.siren,
+                supercell=request.siren_supercell,
+            )
+            if raw is None or fallback.get("ok"):
+                if raw is not None and not raw.get("ok"):
+                    warnings.append(
+                        "SIREN on the observed large structure failed; "
+                        "fell back to the ideal candidate")
+                raw = fallback
+        if raw is not None:
+            siren_result = SirenResult(
+                ok=bool(raw.get("ok")),
+                summary=_jsonable(raw.get("summary")),
+                input_path=raw.get("input_path"),
+                output_path=raw.get("output_path"),
+                error=raw.get("error"),
+            )
+            write_json(
+                paths.siren / "siren_result.json", siren_result.model_dump())
+            if raw.get("output_path"):
+                artifacts["siren_output"] = str(raw["output_path"])
 
     # 6. Result.
     safe_request = request.model_dump(
@@ -200,6 +263,7 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
         warnings=warnings,
         image_metrics=_jsonable(metrics),
         image_lattice=_jsonable(image_lattice),
+        observed=observed_summary,
         candidates=candidate_rows,
         selected_candidate=selected,
         siren=siren_result,
