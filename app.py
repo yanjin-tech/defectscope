@@ -14,10 +14,11 @@ if str(ROOT / "src") not in sys.path:
 os.environ.setdefault("SIREN_PATH", str(ROOT / "vendor" / "siren" / "src"))
 
 import streamlit as st  # noqa: E402
+import streamlit.components.v1 as components  # noqa: E402
 
 from defectscope.contracts import RunRequest  # noqa: E402
 from defectscope.pipeline import run_pipeline  # noqa: E402
-from defectscope.viewer import structure_figure  # noqa: E402
+from defectscope.viewer import matterviz_html, structure_figure  # noqa: E402
 
 def pretty(value: object) -> str:
     """Human-readable value for the web UI; keep raw JSON keys technical."""
@@ -213,11 +214,19 @@ if result is not None:
             source = Path(viewer_candidate.source)
             if source.exists():
                 try:
-                    fig = structure_figure(source)
-                    st.plotly_chart(
-                        fig, use_container_width=True,
-                        config={"displayModeBar": True, "scrollZoom": True})
-                    st.caption("拖动旋转，滚轮缩放")
+                    viewer_mode = st.radio(
+                        "3D 视图", ["MatterViz", "Plotly"],
+                        horizontal=True, label_visibility="collapsed")
+                    if viewer_mode == "MatterViz":
+                        components.html(
+                            matterviz_html(source), height=580,
+                            scrolling=False)
+                    else:
+                        fig = structure_figure(source)
+                        st.plotly_chart(
+                            fig, use_container_width=True,
+                            config={"displayModeBar": True, "scrollZoom": True})
+                    st.caption("拖动旋转，滚轮缩放；MatterViz 支持键、晶胞和测量控制")
                 except Exception as exc:  # noqa: BLE001
                     st.error(f"3D 结构显示失败：{exc}")
             else:

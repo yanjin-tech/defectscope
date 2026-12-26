@@ -87,3 +87,60 @@ def structure_figure(cif_path: str | Path, *, height: int = 520) -> go.Figure:
         ),
     )
     return fig
+
+
+def _matterviz_structure(cif_path: str | Path) -> Dict[str, Any]:
+    structure = load_structure(cif_path)
+    if len(structure) <= 20:
+        structure = structure.copy()
+        structure.make_supercell([2, 2, 2])
+    lat = structure.lattice
+    sites = []
+    for site in structure:
+        species = [
+            {"element": str(element), "occu": float(occupancy)}
+            for element, occupancy in site.species.items()
+            if float(occupancy) > 0
+        ]
+        sites.append({
+            "species": species,
+            "abc": [float(x) for x in site.frac_coords],
+            "xyz": [float(x) for x in site.coords],
+            "label": str(site.label),
+            "properties": {},
+        })
+    return {
+        "lattice": {
+            "matrix": np.asarray(lat.matrix, dtype=float).tolist(),
+            "pbc": [bool(x) for x in getattr(structure, "pbc", lat.pbc)],
+            "a": float(lat.a),
+            "b": float(lat.b),
+            "c": float(lat.c),
+            "alpha": float(lat.alpha),
+            "beta": float(lat.beta),
+            "gamma": float(lat.gamma),
+            "volume": float(lat.volume),
+        },
+        "sites": sites,
+        "properties": {},
+    }
+
+
+def matterviz_html(cif_path: str | Path, *, height: int = 560) -> str:
+    """Return an HTML fragment that embeds MatterViz's mv-structure element."""
+    import json
+
+    payload = json.dumps(_matterviz_structure(cif_path), ensure_ascii=False)
+    return f"""
+<div style="height:{height}px;width:100%;">
+  <mv-structure id="defectscope-matterviz"
+    style="display:block;width:100%;height:{height}px;"></mv-structure>
+</div>
+<script type="module">
+  import 'https://cdn.jsdelivr.net/npm/matterviz@0.12.0/dist/elements/matterviz-elements.js';
+  const data = {payload};
+  await customElements.whenDefined('mv-structure');
+  const viewer = document.getElementById('defectscope-matterviz');
+  if (viewer) viewer.structure = data;
+</script>
+"""
