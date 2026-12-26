@@ -36,7 +36,10 @@ with st.sidebar:
         type=["png", "jpg", "jpeg", "tif", "tiff"],
     )
     pixel_size = st.number_input(
-        "Å / pixel", min_value=0.001, value=0.2, step=0.01, format="%.4f")
+        "Å / pixel（实验图请填真实标尺；示例默认为 0.2）",
+        min_value=0.001, value=0.2, step=0.01, format="%.4f",
+        help="把图像像素换算成 Å。示例 0.2 只适用于内置演示图；"
+             "实验图必须根据标尺填写真实值。")
     elements = st.text_input("元素（空格分隔）", value="Cu")
     composition = st.text_input("化学式（自动生成 3D 候选）", value="Cu")
     space_group = st.number_input(
