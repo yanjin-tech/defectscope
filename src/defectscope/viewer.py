@@ -118,7 +118,7 @@ def structure_figure(
     colors = {name: _PALETTE[i % len(_PALETTE)] for i, name in enumerate(unique)}
 
     fig = go.Figure()
-    marker_size = 8 if len(structure) < 80 else 5
+    marker_size = 10 if len(structure) < 80 else 7
     for name in unique:
         idx = [i for i, value in enumerate(species) if value == name]
         xyz = coords[idx]
@@ -147,7 +147,7 @@ def structure_figure(
             name="Va 空位",
             marker=dict(
                 symbol="circle-open",
-                size=11,
+                size=13,
                 color="#ffffff",
                 opacity=1.0,
                 line=dict(width=2.5, color="#333333"),
@@ -264,6 +264,10 @@ def matterviz_html(
   const data = {payload};
   await customElements.whenDefined('mv-structure');
   const viewer = document.getElementById('defectscope-matterviz');
-  if (viewer) viewer.structure = data;
+  if (viewer) {{
+    // Uniform, comfortably visible spheres (including Va vacancy ghosts).
+    viewer.scene_props = {{atom_radius: 1.0, same_size_atoms: true}};
+    viewer.structure = data;
+  }}
 </script>
 """
