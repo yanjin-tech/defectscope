@@ -370,19 +370,34 @@ if result is not None:
                 viewer_mode = st.radio(
                     "显示引擎", ["MatterViz", "Plotly"],
                     horizontal=True, label_visibility="collapsed")
+                siren_output_path = None
+                if viewer_label == "观测大结构" and result.siren is not None:
+                    candidate_path = result.siren.output_path
+                    if candidate_path and Path(candidate_path).exists():
+                        siren_output_path = candidate_path
+                ghost_count = 0
+                if siren_output_path:
+                    ghost_count = int(
+                        ((result.siren.summary or {}).get("n_ghosts", 0))
+                        if result.siren else 0) or 0
                 if viewer_mode == "MatterViz":
                     components.html(
-                        matterviz_html(viewer_path), height=580,
-                        scrolling=False)
+                        matterviz_html(
+                            viewer_path, siren_output=siren_output_path),
+                        height=580, scrolling=False)
                 else:
-                    fig = structure_figure(viewer_path)
+                    fig = structure_figure(
+                        viewer_path, siren_output=siren_output_path)
                     st.plotly_chart(
                         fig, use_container_width=True,
                         config={"displayModeBar": True, "scrollZoom": True})
                 if viewer_label == "观测大结构":
+                    ghost_note = (
+                        f"；Va 原子/空心圆为 SIREN 标出的空位（{ghost_count} 个 ghost 位点）"
+                        if ghost_count else "")
                     st.caption(
-                        "观测大结构：整幅图像的最大晶格周期超胞（显示实测原子列；"
-                        "缺失列见下方叠加图）；拖动旋转，滚轮缩放")
+                        "观测大结构：整幅图像的最大晶格周期超胞（显示实测原子列"
+                        f"{ghost_note}）；拖动旋转，滚轮缩放")
                 else:
                     st.caption(
                         "理想候选结构（仅作参考）；拖动旋转，滚轮缩放")

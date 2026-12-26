@@ -1,8 +1,10 @@
 """Interactive 3D structure view for the Streamlit front-end."""
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import plotly.graph_objects as go
@@ -27,9 +29,87 @@ def _box_edges(cell: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     return corners, np.asarray(pairs, dtype=int)
 
 
-def structure_figure(cif_path: str | Path, *, height: int = 520) -> go.Figure:
+def load_siren_ghosts(
+        siren_output: Optional[str | Path],
+        structure: Optional[Any] = None,
+) -> List[Dict[str, Any]]:
+    """Parse Va vacancy ghost rows from a SIREN extxyz output.
+
+    SIREN adds extra rows with species ``Va`` at empty ideal sites.  Their
+    fractional coordinates are preserved when re-expressed in the viewer
+    structure's lattice, so they mark the same vacancy sites in the 3D view.
+    """
+    if not siren_output:
+        return []
+    path = Path(siren_output)
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        if len(lines) < 2:
+            return []
+        try:
+            count = int(lines[0].split()[0])
+        except Exception:
+            return []
+        comment = lines[1]
+        match = re.search(r'Lattice="([^"]+)"', comment)
+        cell = None
+        if match:
+            values = [float(value) for value in match.group(1).split()]
+            if len(values) == 9:
+                cell = np.asarray(values, dtype=float).reshape(3, 3)
+        origin = np.zeros(3)
+        origin_match = re.search(r'Origin="([^"]+)"', comment)
+        if origin_match:
+            values = [float(value) for value in origin_match.group(1).split()]
+            if len(values) == 3:
+                origin = np.asarray(values, dtype=float)
+        inv_cell = np.linalg.inv(cell) if cell is not None else None
+        ghosts: List[Dict[str, Any]] = []
+        for line in lines[2:2 + count]:
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            if parts[0] not in {"Va", "VAC", "vac"}:
+                continue
+            position = np.asarray(
+                [float(parts[1]), float(parts[2]), float(parts[3])],
+                dtype=float)
+            if inv_cell is not None:
+                fractional = (position - origin) @ inv_cell
+                fractional = np.mod(fractional, 1.0)
+            elif structure is not None:
+                fractional = np.asarray(
+                    structure.lattice.get_fractional_coords(position),
+                    dtype=float)
+            else:
+                fractional = np.zeros(3)
+            if structure is not None:
+                cartesian = structure.lattice.get_cartesian_coords(fractional)
+            else:
+                cartesian = position
+            ghosts.append({
+                "label": "Va",
+                "abc": [float(x) for x in fractional],
+                "xyz": [float(x) for x in cartesian],
+                "defect_type": parts[4] if len(parts) > 4 else "vacancy",
+                "defect_id": parts[5] if len(parts) > 5 else None,
+            })
+        return ghosts
+    except Exception:
+        return []
+
+
+def structure_figure(
+        cif_path: str | Path,
+        *,
+        height: int = 520,
+        siren_output: Optional[str | Path] = None,
+) -> go.Figure:
     structure = load_structure(cif_path)
-    if len(structure) <= 20:
+    ghosts = load_siren_ghosts(siren_output, structure)
+    if len(structure) <= 20 and not ghosts:
         structure = structure.copy()
         structure.make_supercell([2, 2, 2])
     coords = np.asarray(structure.cart_coords, dtype=float)
@@ -55,6 +135,26 @@ def structure_figure(cif_path: str | Path, *, height: int = 520) -> go.Figure:
             text=[name] * len(idx),
             hovertemplate=(
                 "%{text}<br>x=%{x:.2f} Å<br>y=%{y:.2f} Å<br>z=%{z:.2f} Å"
+                "<extra></extra>"
+            ),
+        ))
+
+    if ghosts:
+        ghost_xyz = np.asarray([ghost["xyz"] for ghost in ghosts], dtype=float)
+        fig.add_trace(go.Scatter3d(
+            x=ghost_xyz[:, 0], y=ghost_xyz[:, 1], z=ghost_xyz[:, 2],
+            mode="markers",
+            name="Va 空位",
+            marker=dict(
+                symbol="circle-open",
+                size=11,
+                color="#ffffff",
+                opacity=1.0,
+                line=dict(width=2.5, color="#333333"),
+            ),
+            text=["Va 空位"] * len(ghosts),
+            hovertemplate=(
+                "Va 空位<br>x=%{x:.2f} Å<br>y=%{y:.2f} Å<br>z=%{z:.2f} Å"
                 "<extra></extra>"
             ),
         ))
@@ -89,9 +189,14 @@ def structure_figure(cif_path: str | Path, *, height: int = 520) -> go.Figure:
     return fig
 
 
-def _matterviz_structure(cif_path: str | Path) -> Dict[str, Any]:
+def _matterviz_structure(
+        cif_path: str | Path,
+        *,
+        siren_output: Optional[str | Path] = None,
+) -> Dict[str, Any]:
     structure = load_structure(cif_path)
-    if len(structure) <= 20:
+    ghosts = load_siren_ghosts(siren_output, structure)
+    if len(structure) <= 20 and not ghosts:
         structure = structure.copy()
         structure.make_supercell([2, 2, 2])
     lat = structure.lattice
@@ -109,6 +214,19 @@ def _matterviz_structure(cif_path: str | Path) -> Dict[str, Any]:
             "label": str(site.label),
             "properties": {},
         })
+    if ghosts:
+        for ghost in ghosts:
+            sites.append({
+                "species": [{"element": "Va", "occu": 1.0}],
+                "abc": [float(x) for x in ghost["abc"]],
+                "xyz": [float(x) for x in ghost["xyz"]],
+                "label": "Va",
+                "properties": {
+                    "vacancy": True,
+                    "ghost": True,
+                    "defect_type": ghost.get("defect_type", "vacancy"),
+                },
+            })
     return {
         "lattice": {
             "matrix": np.asarray(lat.matrix, dtype=float).tolist(),
@@ -126,11 +244,16 @@ def _matterviz_structure(cif_path: str | Path) -> Dict[str, Any]:
     }
 
 
-def matterviz_html(cif_path: str | Path, *, height: int = 560) -> str:
+def matterviz_html(
+        cif_path: str | Path,
+        *,
+        height: int = 560,
+        siren_output: Optional[str | Path] = None,
+) -> str:
     """Return an HTML fragment that embeds MatterViz's mv-structure element."""
-    import json
-
-    payload = json.dumps(_matterviz_structure(cif_path), ensure_ascii=False)
+    payload = json.dumps(
+        _matterviz_structure(cif_path, siren_output=siren_output),
+        ensure_ascii=False)
     return f"""
 <div style="height:{height}px;width:100%;">
   <mv-structure id="defectscope-matterviz"
