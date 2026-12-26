@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -13,8 +14,10 @@ from .image import (
     decode_image_base64, image_metrics, load_image, preprocess_image, save_png,
 )
 from .lattice2d import detect_lattice_2d
-from .observed import build_observed_structure
+from .materialsdb import has_multiple_elements, search_structures
+from .observed import analyze_columns, build_observed_structure
 from .ranking import rank_candidates
+from .reference_match import match_reference_projection
 from .run_store import create_run, write_json
 from .siren_bridge import run_siren, run_siren_observed
 
@@ -97,6 +100,42 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
     observed_lattice_spec: Optional[Dict[str, Any]] = None
     observed_ok = False
     if image_lattice is not None:
+        analysis = analyze_columns(
+            prepared, image_lattice, request.pixel_size_angstrom)
+        template: Optional[Dict[str, Any]] = None
+        reference_meta: Optional[Dict[str, Any]] = None
+        if (analysis.get("ok")
+                and os.environ.get("DEFECTSCOPE_DISABLE_DB") != "1"
+                and has_multiple_elements(
+                    request.composition, request.elements)):
+            try:
+                database_rows = search_structures(
+                    request.composition,
+                    request.elements,
+                    space_group=request.space_group,
+                    max_candidates=8,
+                    timeout=4.5,
+                )
+                if database_rows:
+                    match = match_reference_projection(
+                        analysis,
+                        [row.structure for row in database_rows],
+                        pixel_size_angstrom=request.pixel_size_angstrom,
+                        zone_axes=request.zone_axes,
+                    )
+                    if match is not None:
+                        template = match
+                        reference_meta = dict(
+                            match.get("reference_meta") or {})
+                        # Internal run artifact only; not placed in the
+                        # browser result or shown in the UI.
+                        write_json(
+                            paths.image_lattice / "reference_match.json",
+                            reference_meta,
+                        )
+            except Exception:
+                template = None
+                reference_meta = None
         try:
             observed = build_observed_structure(
                 prepared,
@@ -106,6 +145,8 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
                 composition=request.composition,
                 output_dir=paths.image_lattice,
                 stem="observed_structure",
+                template=template,
+                analysis=analysis,
             )
         except Exception as exc:  # noqa: BLE001
             observed = {

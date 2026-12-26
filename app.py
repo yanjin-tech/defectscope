@@ -212,13 +212,21 @@ if result is not None:
         unit_label = "Å" if obs.get("unit") == "angstrom" else "相对单位"
         cell_lengths = obs.get("cell_lengths") or [0, 0, 0]
         repeats = obs.get("cell_repeats") or [0, 0]
+        species_counts = obs.get("species_counts") or {}
+        species_text = ""
+        if species_counts:
+            species_text = "；元素标注：" + "、".join(
+                f"{name} {int(count)}"
+                for name, count in sorted(species_counts.items()))
         summary_lines.append(
-            f"- 观测大结构（整幅图像周期超胞）：{obs.get('n_sites', 0)} 个晶格位点，"
-            f"实测原子列 {obs.get('n_columns', 0)} 个，"
-            f"缺失列/空位 {obs.get('n_vacancies', 0)} 个"
+            f"- 观测大结构（整幅图像周期超胞）："
+            f"{obs.get('n_column_sites', obs.get('n_sites', 0))} 个投影列位点，"
+            f"观测到 {obs.get('n_columns', 0)} 列，"
+            f"缺失列/空位 {obs.get('n_vacancies', 0)} 列"
             f"（{100.0 * float(obs.get('vacancy_fraction', 0.0)):.1f}%）；"
             f"大单胞 {repeats[0]} × {repeats[1]} 个原胞"
-            f"（{cell_lengths[0]:.2f} × {cell_lengths[1]:.2f} {unit_label}）")
+            f"（{cell_lengths[0]:.2f} × {cell_lengths[1]:.2f} {unit_label}）；"
+            f"结构原子 {obs.get('n_atoms', 0)} 个{species_text}")
     elif obs.get("reason"):
         summary_lines.append(
             f"- 观测大结构：未生成（{pretty(obs.get('reason'))}）")
@@ -355,7 +363,7 @@ if result is not None:
         if obs.get("ok") else None
     )
     if observed_overlay and Path(observed_overlay).exists():
-        with st.expander("观测位点叠加图（蓝=观测原子列，红=缺失列，橙=偏移列）"):
+        with st.expander("观测位点叠加图（彩色=按元素标注的观测列，红=缺失列）"):
             st.image(
                 observed_overlay,
                 caption="绿色轮廓为观测大单胞；整幅图像被当作一个周期超胞处理",

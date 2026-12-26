@@ -61,9 +61,9 @@ def preprocess_image(array: np.ndarray) -> np.ndarray:
     if arr.size == 0:
         return arr
     sigma_bg = max(3.0, min(arr.shape) / 20.0)
-    background = gaussian_filter(arr, sigma=sigma_bg, mode="nearest")
+    background = gaussian_filter(arr, sigma=sigma_bg, mode="reflect")
     flat = arr - background
-    flat = gaussian_filter(flat, sigma=0.6, mode="nearest")
+    flat = gaussian_filter(flat, sigma=0.6, mode="reflect")
     return normalize_image(flat)
 
 
