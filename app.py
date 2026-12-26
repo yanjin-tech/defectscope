@@ -139,6 +139,11 @@ if result is not None:
             summary_lines.append(
                 f"- 图像 2D 晶格：a = {lengths[0]:.3f} Å，"
                 f"b = {lengths[1]:.3f} Å，夹角 {lattice.get('angle_deg', 0):.2f}°")
+            if min(lengths) < 1.0:
+                summary_lines.append(
+                    "- 注意：检测到小于 1 Å 的 2D 晶格周期；这通常表示 "
+                    "Å/pixel 标尺或图像缩放比例有问题（论文原始数据参数不一定"
+                    "适用于下载的插图/截图）。")
     selected = next(
         (c for c in result.candidates if c.id == result.selected_candidate),
         None)
