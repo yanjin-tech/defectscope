@@ -84,53 +84,72 @@ def generate_auto_candidates(
     matrix = _image_lattice_matrix(image_lattice)
     candidates: List[Candidate] = []
     index = 0
+    def add_structure(group: int, structure: Any) -> None:
+        nonlocal index
+        index += 1
+        ident = f"auto_{group}_{index:03d}"
+        path = out / f"{ident}.cif"
+        try:
+            structure.to(filename=str(path), fmt="cif")
+        except Exception:
+            return
+        candidates.append(Candidate(
+            id=ident,
+            path=path,
+            structure=structure,
+            composition=structure.composition.reduced_formula,
+        ))
+
+    def try_group(group: int, attempt: int, lattice: Any) -> None:
+        if len(candidates) >= max_candidates:
+            return
+        try:
+            xtal = pyxtal()
+            xtal.from_random(
+                3, group, species, counts,
+                lattice=lattice,
+                seed=int(seed + 1000 * group + attempt),
+                max_count=20,
+            )
+            add_structure(group, xtal.to_pymatgen())
+        except Exception:
+            if lattice is None or group == 1:
+                return
+            try:
+                xtal = pyxtal()
+                xtal.from_random(
+                    3, 1, species, counts, lattice=lattice,
+                    seed=int(seed + 1000 * group + attempt),
+                    max_count=20,
+                )
+                add_structure(1, xtal.to_pymatgen())
+            except Exception:
+                return
+
     for group in groups:
         for attempt in range(per_group):
             if len(candidates) >= max_candidates:
                 return candidates
-            try:
-                xtal = pyxtal()
-                lattice = None
-                if matrix is not None:
-                    lattice = Lattice(
-                        None, volume=abs(float(np.linalg.det(matrix))),
-                        matrix=matrix)
-                xtal.from_random(
-                    3, group, species, counts,
-                    lattice=lattice,
-                    seed=int(seed + 1000 * group + attempt),
-                    max_count=20,
-                )
-                structure = xtal.to_pymatgen()
-            except Exception:
-                # A high-symmetry group may be incompatible with the
-                # image-derived in-plane lattice; P1 is a safe fallback.
-                if matrix is None or group == 1:
-                    continue
-                try:
-                    xtal = pyxtal()
-                    xtal.from_random(
-                        3, 1, species, counts,
-                        lattice=Lattice(
-                            None, volume=abs(float(np.linalg.det(matrix))),
-                            matrix=matrix),
-                        seed=int(seed + 1000 * group + attempt),
-                        max_count=20,
-                    )
-                    structure = xtal.to_pymatgen()
-                except Exception:
-                    continue
-            index += 1
-            ident = f"auto_{group}_{index:03d}"
-            path = out / f"{ident}.cif"
-            try:
-                structure.to(filename=str(path), fmt="cif")
-            except Exception:
-                continue
-            candidates.append(Candidate(
-                id=ident,
-                path=path,
-                structure=structure,
-                composition=structure.composition.reduced_formula,
-            ))
+            lattice = None
+            if matrix is not None:
+                lattice = Lattice(
+                    None, volume=abs(float(np.linalg.det(matrix))),
+                    matrix=matrix)
+            try_group(group, attempt, lattice)
+
+    # If the image-derived lattice is too small/distorted for a physically
+    # valid crystal, do not leave the page with no structure: fall back to an
+    # unconstrained lattice and let image-pattern ranking decide.  The raw
+    # scale warning still travels through the run result.
+    if not candidates and matrix is not None:
+        for group in groups:
+            for attempt in range(per_group):
+                if len(candidates) >= max_candidates:
+                    return candidates
+                try_group(group, attempt + 100, None)
+    if not candidates:
+        for attempt in range(max(2, per_group)):
+            if len(candidates) >= max_candidates:
+                return candidates
+            try_group(1, attempt + 200, None)
     return candidates
