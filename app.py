@@ -6,6 +6,8 @@ import json
 import os
 import sys
 import tempfile
+import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -20,11 +22,72 @@ from defectscope.contracts import RunRequest  # noqa: E402
 from defectscope.pipeline import run_pipeline  # noqa: E402
 from defectscope.viewer import matterviz_html, structure_figure  # noqa: E402
 
+_VERSION_FILE = ROOT / "VERSION"
+BUILD_ID = (
+    _VERSION_FILE.read_text(encoding="utf-8").strip()
+    if _VERSION_FILE.exists() else "dev"
+)
+_REMOTE_VERSION_URL = (
+    "https://raw.githubusercontent.com/yanjin-tech/defectscope/main/VERSION"
+)
+
+
 def pretty(value: object) -> str:
     """Human-readable value for the web UI; keep raw JSON keys technical."""
     if value is None:
         return "-"
     return str(value).replace("_", " ")
+
+
+def _remote_version() -> str | None:
+    try:
+        request = urllib.request.Request(
+            f"{_REMOTE_VERSION_URL}?t={int(time.time() * 1000)}",
+            headers={
+                "Cache-Control": "no-cache, no-store",
+                "Pragma": "no-cache",
+                "User-Agent": "DefectScope-version-check",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=2.5) as response:
+            text = response.read(120).decode("utf-8", "ignore").strip()
+        return text or None
+    except Exception:  # network is optional for the app itself
+        return None
+
+
+def _install_auto_refresh() -> None:
+    """Reload the browser automatically when GitHub has a newer VERSION."""
+    try:
+        @st.fragment(run_every="15s")
+        def _version_watch() -> None:
+            remote = _remote_version()
+            if remote and remote != BUILD_ID:
+                components.html(
+                    """
+                    <script>
+                    (function() {
+                      try {
+                        const key = "defectscope_reload_ts";
+                        const now = Date.now();
+                        const last = Number(
+                          window.parent.sessionStorage.getItem(key) || 0
+                        );
+                        if (now - last > 25000) {
+                          window.parent.sessionStorage.setItem(
+                            key, String(now)
+                          );
+                          window.parent.location.reload();
+                        }
+                      } catch (err) {}
+                    })();
+                    </script>
+                    """,
+                    height=0,
+                )
+        _version_watch()
+    except Exception:
+        pass
 
 
 st.set_page_config(page_title="DefectScope", page_icon="🔬", layout="wide")
@@ -55,7 +118,10 @@ with st.sidebar:
         "运行上传的 DefectScope", use_container_width=True)
     if pixel_size is None:
         st.caption("Å/pixel 留空时使用像素相对单位；填真实标尺后输出绝对 Å。")
-    st.caption("build: 2026-12-26 observed")
+    st.caption(f"build: {BUILD_ID}")
+    st.caption("页面会自动检测新版本并刷新")
+
+_install_auto_refresh()
 
 if "defectscope_result" not in st.session_state:
     st.session_state["defectscope_result"] = None
