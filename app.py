@@ -38,8 +38,8 @@ with st.sidebar:
     pixel_size = st.number_input(
         "Å / pixel（实验图必填；不知道可先留空）",
         min_value=0.001, value=None, step=0.01, format="%.4f",
-        help="把图像像素换算成 Å。留空时只能做相对/定性分析，"
-             "不能定量比较晶格长度和候选结构；示例按钮内部固定使用 0.2。")
+        help="把图像像素换算成 Å。如果原始 metadata 是 nm/pixel，需要乘以 10；"
+             "留空时只能做相对/定性分析，不能定量比较晶格长度和候选结构。")
     elements = st.text_input("元素（空格分隔）", value="Cu")
     composition = st.text_input("化学式（自动生成 3D 候选）", value="Cu")
     space_group = st.number_input(
@@ -122,10 +122,17 @@ if result is not None:
     shape = metrics.get("shape")
     summary_lines = []
     if shape:
-        summary_lines.append(
-            f"- 输入图像：{shape[0]} × {shape[1]} 像素；"
-            f"标尺 {pretty(req.get('pixel_size_angstrom'))} Å/pixel；"
-            f"成像模式 {pretty(req.get('imaging_mode'))}")
+        line = (f"- 输入图像：{shape[0]} × {shape[1]} 像素；"
+                f"标尺 {pretty(req.get('pixel_size_angstrom'))} Å/pixel；"
+                f"成像模式 {pretty(req.get('imaging_mode'))}")
+        px = req.get("pixel_size_angstrom")
+        if px:
+            line += (f"；视场约 {shape[1] * float(px) / 10:.2f} × "
+                     f"{shape[0] * float(px) / 10:.2f} nm")
+        summary_lines.append(line)
+    summary_lines.append(
+        f"- 输入化学式：{pretty(req.get('composition'))}；"
+        f"空间群：{pretty(req.get('space_group'))}")
     if lattice:
         lengths = lattice.get("lengths") or []
         if len(lengths) == 2:
@@ -186,6 +193,14 @@ if result is not None:
             st.warning(
                 "前两个候选得分几乎相同，当前选中的结构存在歧义；"
                 "这表示单张投影不能唯一确定 3D 结构，不是运行失败。")
+            continue
+        if warning.startswith("automatic 3D candidate generation produced no structure"):
+            st.warning(
+                "自动生成 3D 候选失败：当前图像晶格与化学式/空间群不兼容。"
+                "请先检查 Å/pixel 是否填错；如果原始标尺是 nm/pixel，需要乘以 10。"
+                "也可以尝试把空间群留空（0）。")
+            continue
+        if warning.startswith("no candidate 3D structure was supplied or generated"):
             continue
         st.warning(warning)
 
