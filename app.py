@@ -44,28 +44,32 @@ with st.sidebar:
 
     st.caption("v0.1 需要候选结构或候选库；单张 STEM 投影存在深度/堆垛歧义。")
 
-result = None
+if "defectscope_result" not in st.session_state:
+    st.session_state["defectscope_result"] = None
+if "defectscope_image" not in st.session_state:
+    st.session_state["defectscope_image"] = None
+
 error = None
-shown_image = None
 
 if run_demo:
     demo_image = ROOT / "examples" / "simple_cubic_projection.png"
     demo_candidate = ROOT / "examples" / "simple_cubic.cif"
-    shown_image = str(demo_image)
     try:
-        result = run_pipeline(
-            RunRequest(
-                image_path=str(demo_image),
-                pixel_size_angstrom=0.2,
-                elements=["Cu"],
-                composition="Cu",
-                imaging_mode="HAADF",
-                candidate_cifs=[str(demo_candidate)],
-                zone_axes=["001"],
-                run_siren=True,
-                output_root=str(Path(tempfile.gettempdir()) / "defectscope_runs"),
+        with st.spinner("正在运行示例：图像分析 → 候选排序 → SIREN，请等待……"):
+            st.session_state["defectscope_result"] = run_pipeline(
+                RunRequest(
+                    image_path=str(demo_image),
+                    pixel_size_angstrom=0.2,
+                    elements=["Cu"],
+                    composition="Cu",
+                    imaging_mode="HAADF",
+                    candidate_cifs=[str(demo_candidate)],
+                    zone_axes=["001"],
+                    run_siren=True,
+                    output_root=str(Path(tempfile.gettempdir()) / "defectscope_runs"),
+                )
             )
-        )
+        st.session_state["defectscope_image"] = str(demo_image)
     except Exception as exc:  # noqa: BLE001
         error = str(exc)
 
@@ -73,7 +77,6 @@ if run_upload:
     if image_file is None:
         error = "请先上传 STEM 图像。"
     else:
-        shown_image = image_file
         try:
             payload = {
                 "image_base64": base64.b64encode(image_file.getvalue()).decode("ascii"),
@@ -90,9 +93,15 @@ if run_upload:
                 payload["candidate_cif_base64"] = base64.b64encode(
                     candidate_file.getvalue()).decode("ascii")
                 payload["candidate_filename"] = candidate_file.name
-            result = run_pipeline(RunRequest(**payload))
+            with st.spinner("正在运行 DefectScope，请等待……"):
+                st.session_state["defectscope_result"] = run_pipeline(
+                    RunRequest(**payload))
+            st.session_state["defectscope_image"] = image_file
         except Exception as exc:  # noqa: BLE001
             error = str(exc)
+
+result = st.session_state.get("defectscope_result")
+shown_image = st.session_state.get("defectscope_image")
 
 if error:
     st.error(error)
