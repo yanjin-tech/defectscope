@@ -1,0 +1,58 @@
+# DefectScope
+
+DefectScope is the bulk-STEM front-end for SIREN:
+
+```text
+STEM image + candidate 3D CIF / library
+        -> 2D image-lattice evidence
+        -> projected candidate ranking
+        -> SIREN-ready supercell
+        -> SIREN defect analysis
+```
+
+This is the first vertical slice (`v0.1`). It is deliberately CPU-first and
+requires a **3D candidate structure or candidate library**; a single STEM
+projection does not uniquely determine an arbitrary 3D bulk crystal.
+
+## Quick start
+
+```bash
+cd /home/yanjin/workspace/heat_graph/beta-Ga2O3/defectscope
+PYTHONPATH=src python3 -m defectscope run \
+  --image examples/simple_cubic_projection.png \
+  --pixel-size 0.2 \
+  --elements Cu \
+  --candidate examples/simple_cubic.cif \
+  --no-siren
+```
+
+The run is written under `runs/<run-id>/` with request, image, lattice,
+candidate/ranking artifacts, and `result.json`.
+
+To use SIREN, leave out `--no-siren`; SIREN is located through `SIREN_PATH`
+(default sibling `../siren/src`).
+
+## Browser/API
+
+```bash
+PYTHONPATH=src python3 -m defectscope serve --port 8765
+# open http://127.0.0.1:8765
+```
+
+The first page accepts a STEM image and one candidate CIF; the same pipeline
+is used by CLI and API. `POST /api/runs` accepts either file paths or base64
+file payloads.
+
+## Current scope and limitations
+
+- v0.1 ranks **provided** 3D candidates; it does not yet generate a 3D
+  structure from an unknown composition.
+- Projection ranking is a geometric/atomic-column baseline, not a full
+  multislice STEM simulation.
+- A single projection leaves depth/stacking ambiguity; tied candidates are
+  reported as warnings.
+- `pixel_size_angstrom` is required for quantitative 2D lattice matching.
+- `abtem`, AutoMat, and STEM2Crystal model adapters are not integrated in this
+  first slice.
+
+Design: `docs/superpowers/specs/2026-12-26-defectscope-v1-design.md`.

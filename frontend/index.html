@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DefectScope · Bulk STEM → Structure → SIREN</title>
+  <style>
+    :root { --bg:#0e1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+    main { max-width:1220px; margin:0 auto; padding:28px; }
+    header { display:flex; justify-content:space-between; align-items:end; margin-bottom:18px; }
+    h1 { margin:0; font-size:30px; } h3 { margin:18px 0 8px; }
+    p { color:var(--muted); line-height:1.5; }
+    .layout { display:grid; grid-template-columns:380px 1fr; gap:16px; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+    .panel h2 { margin:0; padding:13px 14px; font-size:15px; border-bottom:1px solid var(--line); }
+    form { padding:14px; display:grid; gap:12px; }
+    label { display:grid; gap:6px; color:var(--muted); font-size:13px; }
+    input,select,button { width:100%; border:1px solid var(--line); background:#0d1117; color:var(--text); border-radius:7px; padding:9px 10px; font:inherit; }
+    input[type=file] { padding:7px; } input[type=checkbox] { width:auto; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .check { display:flex; align-items:center; gap:8px; }
+    button { background:var(--accent); color:#07111f; font-weight:700; cursor:pointer; border-color:var(--accent); }
+    button.secondary { background:#21262d; color:var(--text); border-color:var(--line); font-weight:600; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .result { padding:14px; } .empty { color:var(--muted); }
+    .metric { display:inline-block; border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin:0 8px 8px 0; min-width:120px; }
+    .metric span { display:block; color:var(--muted); font-size:11px; } .metric b { font-size:17px; }
+    pre { background:#0d1117; border:1px solid var(--line); border-radius:8px; padding:12px; overflow:auto; max-height:420px; color:#c9d1d9; }
+    table { width:100%; border-collapse:collapse; font-size:13px; } th,td { border:1px solid var(--line); padding:6px 8px; text-align:left; } th { color:var(--muted); }
+    .warn { color:var(--warn); margin:6px 0; } .ok { color:var(--ok); } .bad { color:var(--bad); }
+    .pill { border:1px solid var(--line); border-radius:999px; padding:8px 12px; color:var(--accent); }
+    #preview { width:100%; max-height:180px; object-fit:contain; border:1px solid var(--line); border-radius:7px; background:#000; }
+    details { margin-top:12px; } summary { cursor:pointer; color:var(--muted); }
+    @media (max-width:900px) { main{padding:16px} header,.layout{display:block} .pill{margin-top:10px;display:inline-block} .panel{margin-top:14px} }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>DefectScope</h1>
+      <p>体相 STEM 图像 → 3D 候选结构 → SIREN 缺陷识别。当前 v0.1 需要候选 CIF / 候选库。</p>
+    </div>
+    <div class="pill">bulk reconstruction · SIREN analyzer</div>
+  </header>
+  <section class="layout">
+    <article class="panel">
+      <h2>Run</h2>
+      <form id="run-form">
+        <button type="button" id="demo-btn" class="secondary">加载示例并运行（模拟体相投影）</button>
+        <label>STEM image (PNG/TIFF/JPEG)<input id="image" type="file" accept="image/*"></label>
+        <img id="preview" alt="" style="display:none">
+        <label>Candidate 3D CIF / POSCAR / VASP<input id="candidate" type="file" accept=".cif,.vasp,.poscar,.xyz"></label>
+        <div class="row">
+          <label>Å / pixel<input id="pixel" type="number" step="any" placeholder="e.g. 0.1"></label>
+          <label>Imaging mode<select id="mode"><option>HAADF</option><option>iDPC</option><option>ABF</option><option>other</option></select></label>
+        </div>
+        <label>Elements (space separated)<input id="elements" placeholder="e.g. Ga O"></label>
+        <label>Composition (optional)<input id="composition" placeholder="e.g. Ga2O3"></label>
+        <label>Zone axes (optional, e.g. 001 110)<input id="zones" placeholder="auto: 001 010 100 110 101 011 111"></label>
+        <label class="check"><input id="siren" type="checkbox" checked> run SIREN on selected candidate</label>
+        <button id="run-btn" type="submit">Run DefectScope</button>
+      </form>
+    </article>
+    <article class="panel">
+      <h2>Result</h2>
+      <div id="result" class="result"><div class="empty">No run yet. 点击“加载示例并运行”可以先看一条完整链路。</div></div>
+    </article>
+  </section>
+</main>
+<script>
+const form = document.getElementById('run-form');
+const result = document.getElementById('result');
+const btn = document.getElementById('run-btn');
+const demoBtn = document.getElementById('demo-btn');
+const preview = document.getElementById('preview');
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result.split(',').pop());
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function render(data) {
+  const rows = (data.candidates || []).map(x => `<tr><td>${esc(x.id)}</td><td>${esc(x.zone_axis || '-')}</td><td>${x.score == null ? '-' : Number(x.score).toFixed(5)}</td><td>${esc((x.lattice_lengths_angstrom || []).map(v => Number(v).toFixed(3)).join(' / '))}</td><td>${esc(x.composition || '')}</td></tr>`).join('');
+  const warnings = (data.warnings || []).map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('');
+  const sm = (data.siren && data.siren.summary) || {};
+  const sirenMetrics = data.siren ? `
+    <div class="metric"><span>SIREN status</span><b class="${data.siren.ok ? 'ok' : 'bad'}">${data.siren.ok ? 'OK' : 'FAILED'}</b></div>
+    <div class="metric"><span>reference</span><b>${esc(sm.reference_state || '-')}</b></div>
+    <div class="metric"><span>quality</span><b>${esc(sm.reference_quality || '-')}</b></div>
+    <div class="metric"><span>atoms</span><b>${esc(sm.n_atoms ?? '-')}</b></div>
+    <div class="metric"><span>flag atoms</span><b>${esc(sm.n_atom_flags_all ?? '-')}</b></div>
+    <div class="metric"><span>ghosts</span><b>${esc(sm.n_ghosts ?? '-')}</b></div>` : '<div class="empty">SIREN not run.</div>';
+  result.innerHTML = `
+    <div class="metric"><span>status</span><b class="ok">${esc(data.status)}</b></div>
+    <div class="metric"><span>run</span><b>${esc(data.run_id)}</b></div>
+    <div class="metric"><span>selected</span><b>${esc(data.selected_candidate || '-')}</b></div>
+    ${warnings}
+    <h3>Candidate ranking</h3>
+    <table><thead><tr><th>Candidate</th><th>Zone</th><th>Lattice error</th><th>2D lengths (Å)</th><th>Composition</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No candidates</td></tr>'}</tbody></table>
+    <h3>SIREN</h3>${sirenMetrics}
+    ${data.siren ? `<pre>${esc(JSON.stringify({ok:data.siren.ok, error:data.siren.error, input:data.siren.input_path, output:data.siren.output_path}, null, 2))}</pre>` : ''}
+    <details><summary>Raw result JSON</summary><pre>${esc(JSON.stringify(data, null, 2))}</pre></details>`;
+}
+async function postRun(payload) {
+  btn.disabled = true; demoBtn.disabled = true; btn.textContent = 'Running...';
+  try {
+    const res = await fetch('/api/runs', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload)});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || JSON.stringify(data));
+    render(data);
+  } catch (err) {
+    result.innerHTML = `<div class="bad">Failed: ${esc(err.message)}</div>`;
+  } finally { btn.disabled = false; demoBtn.disabled = false; btn.textContent = 'Run DefectScope'; }
+}
+document.getElementById('image').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) { preview.style.display='none'; return; }
+  const r = new FileReader(); r.onload = () => { preview.src = r.result; preview.style.display='block'; }; r.readAsDataURL(f);
+});
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const imgFile = document.getElementById('image').files[0];
+  if (!imgFile) { result.innerHTML = '<div class="bad">请选择 STEM 图像，或点击“加载示例并运行”。</div>'; return; }
+  const candFile = document.getElementById('candidate').files[0];
+  const payload = {
+    image_base64: await readFile(imgFile), image_filename: imgFile.name,
+    candidate_cif_base64: candFile ? await readFile(candFile) : null,
+    candidate_filename: candFile ? candFile.name : null,
+    pixel_size_angstrom: document.getElementById('pixel').value ? Number(document.getElementById('pixel').value) : null,
+    imaging_mode: document.getElementById('mode').value,
+    elements: document.getElementById('elements').value.split(/\s+/).filter(Boolean),
+    composition: document.getElementById('composition').value || null,
+    zone_axes: document.getElementById('zones').value.split(/\s+/).filter(Boolean),
+    run_siren: document.getElementById('siren').checked
+  };
+  await postRun(payload);
+});
+demoBtn.addEventListener('click', async () => {
+  const res = await fetch('/api/demo');
+  const data = await res.json();
+  if (!res.ok) { result.innerHTML = `<div class="bad">${esc(data.detail || 'demo failed')}</div>`; return; }
+  preview.src = 'data:image/png;base64,' + data.image_base64;
+  preview.style.display = 'block';
+  document.getElementById('pixel').value = data.pixel_size_angstrom || '';
+  document.getElementById('elements').value = (data.elements || []).join(' ');
+  document.getElementById('composition').value = data.composition || '';
+  document.getElementById('mode').value = data.imaging_mode || 'HAADF';
+  document.getElementById('siren').checked = !!data.run_siren;
+  await postRun(data);
+});
+</script>
+</body>
+</html>

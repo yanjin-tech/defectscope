@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: defectscope
+    env: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SIREN_PATH
+        value: /app/vendor/siren/src
+      - key: DEFECTSCOPE_RUNS
+        value: /data/runs

@@ -1,0 +1,187 @@
+"""DefectScope vertical-slice pipeline."""
+from __future__ import annotations
+
+import base64
+import shutil
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .candidates import Candidate, candidate_paths, load_candidates
+from .contracts import CandidateScore, RunRequest, RunResult, SirenResult
+from .image import (
+    decode_image_base64, image_metrics, load_image, preprocess_image, save_png,
+)
+from .lattice2d import detect_lattice_2d
+from .ranking import rank_candidates
+from .run_store import create_run, write_json
+from .siren_bridge import run_siren
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    if hasattr(value, "item"):
+        try:
+            return value.item()
+        except Exception:
+            pass
+    if hasattr(value, "tolist"):
+        try:
+            return value.tolist()
+        except Exception:
+            pass
+    return value
+
+
+def _save_bytes(path: Path, raw: bytes) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(raw)
+    return path
+
+
+def _write_base64_candidate(run_input: Path, payload: str, filename: str) -> Path:
+    if "," in payload and payload.lstrip().startswith("data:"):
+        payload = payload.split(",", 1)[1]
+    raw = base64.b64decode(payload)
+    name = Path(filename or "candidate.cif").name
+    if not name:
+        name = "candidate.cif"
+    return _save_bytes(run_input / name, raw)
+
+
+def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunResult:
+    paths = create_run(root or request.output_root, request)
+    warnings: List[str] = []
+    artifacts: Dict[str, str] = {}
+
+    # 1. Ingest image.
+    if request.image_base64:
+        image = decode_image_base64(request.image_base64)
+        input_image = paths.input / "image.png"
+        save_png(input_image, image)
+    else:
+        assert request.image_path
+        source = Path(request.image_path).expanduser()
+        if not source.exists():
+            raise FileNotFoundError(f"image not found: {source}")
+        input_image = paths.input / source.name
+        shutil.copy2(source, input_image)
+        image = load_image(source)
+    artifacts["input_image"] = str(input_image)
+
+    # 2. Preprocess and 2D lattice evidence.
+    prepared = preprocess_image(image)
+    prepared_path = paths.preprocess / "prepared.png"
+    save_png(prepared_path, prepared)
+    artifacts["prepared_image"] = str(prepared_path)
+    metrics = image_metrics(image)
+    write_json(paths.preprocess / "metrics.json", metrics)
+    image_lattice = detect_lattice_2d(prepared, request.pixel_size_angstrom)
+    if image_lattice is not None:
+        write_json(paths.image_lattice / "lattice.json", image_lattice)
+        artifacts["image_lattice"] = str(paths.image_lattice / "lattice.json")
+    else:
+        warnings.append(
+            "no 2D image lattice found; candidate ranking will be disabled")
+    if request.pixel_size_angstrom is None:
+        warnings.append(
+            "pixel_size_angstrom not supplied; quantitative 2D lattice matching is disabled")
+
+    # 3. Candidate ingestion.
+    explicit = list(request.candidate_cifs)
+    if request.candidate_cif_base64:
+        candidate_file = _write_base64_candidate(
+            paths.input, request.candidate_cif_base64,
+            request.candidate_filename or "candidate.cif")
+        explicit.append(str(candidate_file))
+    candidate_files = candidate_paths(explicit, request.candidate_library)
+    candidates: List[Candidate] = []
+    if candidate_files:
+        candidates = load_candidates(
+            candidate_files,
+            elements=request.elements,
+            composition=request.composition,
+        )
+    if not candidates:
+        warnings.append(
+            "no candidate 3D structure was supplied or matched; "
+            "DefectScope v1 needs a 3D prior/candidate library")
+        for p in candidate_files:
+            artifacts.setdefault("candidate_inputs", str(p))
+
+    # 4. Projection ranking.
+    ranked = rank_candidates(
+        image_lattice,
+        candidates,
+        pixel_size_angstrom=request.pixel_size_angstrom,
+        image_shape=tuple(prepared.shape),
+        zone_axes=request.zone_axes,
+        imaging_mode=request.imaging_mode,
+    ) if candidates else []
+    candidate_rows: List[CandidateScore] = []
+    for row in ranked:
+        candidate: Candidate = row["candidate"]
+        lattice = row.get("lattice") or {}
+        candidate_rows.append(CandidateScore(
+            id=candidate.id,
+            source=str(candidate.path),
+            composition=candidate.composition,
+            zone_axis=row.get("zone_axis"),
+            score=row.get("score"),
+            lattice_lengths_angstrom=list(lattice.get("lengths", [])),
+            lattice_angle_deg=lattice.get("angle_deg"),
+            notes=list(row.get("notes", [])),
+        ))
+    write_json(paths.ranking / "ranking.json", [
+        row.model_dump() for row in candidate_rows
+    ])
+
+    selected: Optional[str] = None
+    if candidate_rows:
+        selected = candidate_rows[0].id
+        if len(candidate_rows) > 1:
+            first, second = candidate_rows[0].score, candidate_rows[1].score
+            if first is not None and second is not None and abs(first - second) < 0.02:
+                warnings.append(
+                    "top two candidates are nearly tied; the selected structure "
+                    "should be reviewed as an ambiguous 3D reconstruction")
+
+    # 5. SIREN bridge.
+    siren_result: Optional[SirenResult] = None
+    if request.run_siren and selected and candidates:
+        selected_candidate = next(c for c in candidates if c.id == selected)
+        raw = run_siren(
+            selected_candidate.path,
+            paths.siren,
+            supercell=request.siren_supercell,
+        )
+        siren_result = SirenResult(
+            ok=bool(raw.get("ok")),
+            summary=_jsonable(raw.get("summary")),
+            input_path=raw.get("input_path"),
+            output_path=raw.get("output_path"),
+            error=raw.get("error"),
+        )
+        write_json(paths.siren / "siren_result.json", siren_result.model_dump())
+        if raw.get("output_path"):
+            artifacts["siren_output"] = str(raw["output_path"])
+
+    # 6. Result.
+    safe_request = request.model_dump(
+        exclude={"image_base64", "candidate_cif_base64"})
+    result = RunResult(
+        run_id=paths.run_id,
+        status="ok",
+        request=safe_request,
+        warnings=warnings,
+        image_metrics=_jsonable(metrics),
+        image_lattice=_jsonable(image_lattice),
+        candidates=candidate_rows,
+        selected_candidate=selected,
+        siren=siren_result,
+        artifacts=artifacts,
+    )
+    write_json(paths.root / "result.json", result.model_dump())
+    return result

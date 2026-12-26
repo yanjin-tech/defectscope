@@ -1,0 +1,4 @@
+{$DEFECTSCOPE_DOMAIN} {
+    encode zstd gzip
+    reverse_proxy defectscope:8000
+}
