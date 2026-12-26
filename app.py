@@ -109,6 +109,53 @@ if error:
     st.error(error)
 
 if result is not None:
+    st.subheader("结果摘要")
+    req = result.request or {}
+    metrics = result.image_metrics or {}
+    lattice = result.image_lattice or {}
+    shape = metrics.get("shape")
+    summary_lines = []
+    if shape:
+        summary_lines.append(
+            f"- 输入图像：{shape[0]} × {shape[1]} 像素；"
+            f"标尺 {pretty(req.get('pixel_size_angstrom'))} Å/pixel；"
+            f"成像模式 {pretty(req.get('imaging_mode'))}")
+    if lattice:
+        lengths = lattice.get("lengths") or []
+        if len(lengths) == 2:
+            summary_lines.append(
+                f"- 图像 2D 晶格：a = {lengths[0]:.3f} Å，"
+                f"b = {lengths[1]:.3f} Å，夹角 {lattice.get('angle_deg', 0):.2f}°")
+    selected = next(
+        (c for c in result.candidates if c.id == result.selected_candidate),
+        None)
+    if result.candidates:
+        line = (f"- 3D 候选：共 {len(result.candidates)} 个；"
+                f"选中 {pretty(result.selected_candidate)}")
+        if selected is not None:
+            if selected.score is not None:
+                line += f"，综合得分 {selected.score:.5f}"
+            if selected.pattern_score is not None:
+                line += f"，投影相似度 {selected.pattern_score:.3f}"
+        summary_lines.append(line)
+    else:
+        summary_lines.append("- 3D 候选：未生成")
+    if result.siren is None:
+        summary_lines.append("- SIREN：本次未运行")
+    elif not result.siren.ok:
+        summary_lines.append(f"- SIREN：运行失败（{result.siren.error or '未知错误'}）")
+    else:
+        sm = result.siren.summary or {}
+        summary_lines.append(
+            f"- SIREN：参考状态 {pretty(sm.get('reference_state'))}，"
+            f"参考质量 {pretty(sm.get('reference_quality'))}；"
+            f"原子数 {sm.get('n_atoms', '-')}，"
+            f"标记原子 {sm.get('n_atom_flags_all', '-')}，"
+            f"ghost 行 {sm.get('n_ghosts', '-')}；"
+            f"点/线/面/体 = {sm.get('n_flag_point', '-')}/"
+            f"{sm.get('n_flag_line', '-')}/{sm.get('n_flag_plane', '-')}/"
+            f"{sm.get('n_flag_volume', '-')}")
+    st.markdown("\n".join(summary_lines))
     st.subheader("候选排序")
     rows = []
     for c in result.candidates:
