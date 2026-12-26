@@ -55,6 +55,7 @@ with st.sidebar:
         disabled=pixel_size is None)
     if pixel_size is None:
         st.caption("请先填写实验图的 Å/pixel；没有标尺无法进行定量 2D 晶格匹配。")
+    st.caption("build: 2026-12-26 fallback")
 
 if "defectscope_result" not in st.session_state:
     st.session_state["defectscope_result"] = None
