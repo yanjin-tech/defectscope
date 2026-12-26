@@ -52,10 +52,9 @@ with st.sidebar:
     run_siren = st.checkbox("运行 SIREN", value=True)
     run_demo = st.button("加载示例并运行", use_container_width=True)
     run_upload = st.button(
-        "运行上传的 DefectScope", use_container_width=True,
-        disabled=pixel_size is None)
+        "运行上传的 DefectScope", use_container_width=True)
     if pixel_size is None:
-        st.caption("请先填写实验图的 Å/pixel；没有标尺无法进行定量 2D 晶格匹配。")
+        st.caption("Å/pixel 留空时使用像素相对单位；填真实标尺后输出绝对 Å。")
     st.caption("build: 2026-12-26 fallback")
 
 if "defectscope_result" not in st.session_state:
@@ -138,9 +137,10 @@ if result is not None:
     if lattice:
         lengths = lattice.get("lengths") or []
         if len(lengths) == 2:
+            unit = "Å" if lattice.get("unit") == "angstrom" else "相对单位"
             summary_lines.append(
-                f"- 图像 2D 晶格：a = {lengths[0]:.3f} Å，"
-                f"b = {lengths[1]:.3f} Å，夹角 {lattice.get('angle_deg', 0):.2f}°")
+                f"- 图像 2D 晶格：a = {lengths[0]:.3f} {unit}，"
+                f"b = {lengths[1]:.3f} {unit}，夹角 {lattice.get('angle_deg', 0):.2f}°")
     selected = next(
         (c for c in result.candidates if c.id == result.selected_candidate),
         None)

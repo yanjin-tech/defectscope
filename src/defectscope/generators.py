@@ -37,7 +37,7 @@ def _composition_counts(composition: str) -> tuple[list[str], list[int]]:
 
 
 def _image_lattice_matrix(image_lattice: Optional[Dict[str, Any]]) -> Optional[np.ndarray]:
-    if not image_lattice or image_lattice.get("unit") != "angstrom":
+    if not image_lattice or image_lattice.get("unit") not in ("angstrom", "pixel"):
         return None
     vectors = image_lattice.get("vectors")
     if vectors is None:

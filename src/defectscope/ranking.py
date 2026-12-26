@@ -76,7 +76,7 @@ def rank_candidates(
                 projection = project_structure(
                     candidate.structure,
                     parsed,
-                    pixel_size_angstrom=pixel_size_angstrom or 0.1,
+                    pixel_size_angstrom=pixel_size_angstrom or 1.0,
                     shape=shape,
                     imaging_mode=imaging_mode,
                 )
@@ -87,8 +87,10 @@ def rank_candidates(
             except Exception as exc:
                 notes.append(f"{axis}: {exc}")
                 continue
+            use_relative = bool(
+                image_lattice and image_lattice.get("unit") == "pixel")
             error = lattice_error(image_lattice, projected_lattice) \
-                if (image_lattice and pixel_size_angstrom) else None
+                if (image_lattice and (pixel_size_angstrom or use_relative)) else None
             pattern = _pattern_similarity(
                 observed_image, projection["image"]) \
                 if observed_image is not None else None

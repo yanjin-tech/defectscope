@@ -88,7 +88,8 @@ def run_pipeline(request: RunRequest, root: Optional[str | Path] = None) -> RunR
             "no 2D image lattice found; candidate ranking will be disabled")
     if request.pixel_size_angstrom is None:
         warnings.append(
-            "pixel_size_angstrom not supplied; quantitative 2D lattice matching is disabled")
+            "pixel_size_angstrom not supplied; using arbitrary pixel units "
+            "(relative lattice scale only)")
 
     # 3. Candidate ingestion.
     explicit = list(request.candidate_cifs)
