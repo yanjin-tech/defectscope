@@ -49,8 +49,11 @@ with st.sidebar:
     zones = st.text_input("Zone axes（可选）", value="001")
     run_siren = st.checkbox("运行 SIREN", value=True)
     run_demo = st.button("加载示例并运行", use_container_width=True)
-    run_upload = st.button("运行上传的 DefectScope", use_container_width=True)
-
+    run_upload = st.button(
+        "运行上传的 DefectScope", use_container_width=True,
+        disabled=pixel_size is None)
+    if pixel_size is None:
+        st.caption("请先填写实验图的 Å/pixel；没有标尺无法进行定量 2D 晶格匹配。")
     st.caption("候选结构由系统根据化学式自动生成，不需要上传 CIF；SIREN 本身做缺陷识别时仍不需要参考结构。")
 
 if "defectscope_result" not in st.session_state:
