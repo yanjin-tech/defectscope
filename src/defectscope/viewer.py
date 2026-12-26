@@ -118,7 +118,7 @@ def structure_figure(
     colors = {name: _PALETTE[i % len(_PALETTE)] for i, name in enumerate(unique)}
 
     fig = go.Figure()
-    marker_size = 10 if len(structure) < 80 else 7
+    marker_size = 8 if len(structure) < 80 else 5
     for name in unique:
         idx = [i for i, value in enumerate(species) if value == name]
         xyz = coords[idx]
@@ -147,7 +147,7 @@ def structure_figure(
             name="Va 空位",
             marker=dict(
                 symbol="circle-open",
-                size=13,
+                size=11,
                 color="#ffffff",
                 opacity=1.0,
                 line=dict(width=2.5, color="#333333"),
@@ -251,9 +251,17 @@ def matterviz_html(
         siren_output: Optional[str | Path] = None,
 ) -> str:
     """Return an HTML fragment that embeds MatterViz's mv-structure element."""
-    payload = json.dumps(
-        _matterviz_structure(cif_path, siren_output=siren_output),
-        ensure_ascii=False)
+    structure_payload = _matterviz_structure(
+        cif_path, siren_output=siren_output)
+    payload = json.dumps(structure_payload, ensure_ascii=False)
+    lattice = structure_payload.get("lattice") or {}
+    max_extent = max(
+        float(lattice.get(key, 0.0) or 0.0) for key in ("a", "b", "c"))
+    # Keep the apparent sphere size consistent across cells: a structure
+    # stored in pixel-relative units or a large supercell otherwise makes a
+    # fixed atom radius look tiny when the camera fits the whole cell.
+    atom_radius = min(
+        15.0, max(0.7, 0.7 * max_extent / 50.0)) if max_extent > 0 else 0.7
     return f"""
 <div style="height:{height}px;width:100%;">
   <mv-structure id="defectscope-matterviz"
@@ -265,8 +273,7 @@ def matterviz_html(
   await customElements.whenDefined('mv-structure');
   const viewer = document.getElementById('defectscope-matterviz');
   if (viewer) {{
-    // Uniform, comfortably visible spheres (including Va vacancy ghosts).
-    viewer.scene_props = {{atom_radius: 1.0, same_size_atoms: true}};
+    viewer.scene_props = {{atom_radius: {atom_radius:.3f}}};
     viewer.structure = data;
   }}
 </script>
