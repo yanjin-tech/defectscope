@@ -118,6 +118,15 @@ if result is not None:
     st.dataframe(rows, use_container_width=True, hide_index=True)
     st.write(f"selected: **{result.selected_candidate or '-'}**")
     for warning in result.warnings:
+        if warning.startswith("no user CIF was supplied"):
+            # Auto-mode status is already clear from the sidebar; keep it in
+            # the backend log/JSON but do not present it as a warning.
+            continue
+        if warning.startswith("top two candidates"):
+            st.warning(
+                "前两个候选得分几乎相同，当前选中的结构存在歧义；"
+                "这表示单张投影不能唯一确定 3D 结构，不是运行失败。")
+            continue
         st.warning(warning)
 
     if shown_image is not None:
