@@ -550,7 +550,11 @@ def build_observed_structure(
     for column_id, column in enumerate(columns):
         xy_frac = np.asarray(column["xy_frac"], dtype=float)
         offset_px = xy_frac @ L_px.T
-        ideal_sites = cell_origins + offset_px[None, :]
+        ideal_raw = cell_origins + offset_px[None, :]
+        # Basis offsets can extend past the big-cell corner; wrap every site
+        # back into the chosen periodic cell so all sites lie in the field.
+        site_frac = (ideal_raw - corner_px) @ cell_inv % 1.0
+        ideal_sites = corner_px + site_frac @ cell_xy.T
         detect = bool(column.get("detect", True))
         if detect and peak_tree is not None:
             distances, nearest = peak_tree.query(ideal_sites, k=1)
@@ -575,8 +579,7 @@ def build_observed_structure(
         dominant = str(column["dominant_species"])
         for local_index in range(len(ideal_sites)):
             is_occupied = bool(occupied[local_index])
-            ideal_frac = (
-                (ideal_sites[local_index] - corner_px) @ cell_inv) % 1.0
+            ideal_frac = site_frac[local_index]
             sites_px_list.append(ideal_sites[local_index])
             occupied_list.append(is_occupied)
             offset_list.append(float(offsets[local_index]))

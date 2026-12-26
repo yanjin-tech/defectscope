@@ -39,7 +39,7 @@ def _integer_matrices() -> List[np.ndarray]:
     out: List[np.ndarray] = []
     for m11, m12, m21, m22 in itertools.product(range(-2, 3), repeat=4):
         det = int(round(m11 * m22 - m12 * m21))
-        if det <= 0 or det > 4:
+        if det == 0 or abs(det) > 4:
             continue
         key = (m11, m12, m21, m22)
         if key in seen:
@@ -299,7 +299,7 @@ def _candidate_lattice_matches(
         # image lattice vectors (reference cell may be coarser).
         candidates.append(("A", V_img_px @ M, det))
         # Direction B: detected image lattice is a supercell of reference.
-        if det > 1:
+        if abs(det) > 1:
             try:
                 invM = np.linalg.inv(M)
                 candidates.append(("B", V_img_px @ invM, det))
@@ -309,7 +309,7 @@ def _candidate_lattice_matches(
             err, residual, mode = _lattice_shape_error(L_px, V_ref, pixel_size)
             if not np.isfinite(err):
                 continue
-            penalty = 0.02 * math.log(float(max(index, 1)))
+            penalty = 0.02 * math.log(float(max(abs(index), 1)))
             rows.append({
                 "L_px": L_px,
                 "direction": direction,
@@ -468,12 +468,36 @@ def _evaluate_alignment(
     anchor_frac = np.asarray(columns[anchor_id]["xy_frac"], dtype=float)
     top_order = np.argsort(-intensities)[:min(24, len(peaks))]
     tol = 0.35 * spacing
-    best: Optional[Tuple[float, np.ndarray]] = None
+    radius = max(1, int(round(0.33 * spacing)))
+    local_max = maximum_filter(prepared, size=2 * radius + 1, mode="nearest")
+    local_mean = uniform_filter(
+        prepared, size=2 * radius + 1, mode="nearest")
+
+    def sample_points(pts: np.ndarray) -> np.ndarray:
+        if len(pts) == 0:
+            return np.zeros(0, dtype=float)
+        xs = np.clip(np.rint(pts[:, 0]).astype(int), 0, width - 1)
+        ys = np.clip(np.rint(pts[:, 1]).astype(int), 0, height - 1)
+        return (local_max[ys, xs] - local_mean[ys, xs]).astype(float)
+
+    phase_candidates: List[np.ndarray] = []
     for peak_index in top_order:
         peak = peaks[int(peak_index)]
-        f_peak = _frac_rows(peak, L_px, origin_use)[0]
+        f_peak = _frac_rows(peak, L_px, origin_use)
         phase = np.mod(f_peak - anchor_frac, 1.0)
-        # score only bright column sites against detected peaks
+        duplicate = False
+        for existing in phase_candidates:
+            delta = phase - existing
+            delta -= np.rint(delta)
+            if float(np.linalg.norm(delta)) < 0.01:
+                duplicate = True
+                break
+        if not duplicate:
+            phase_candidates.append(phase)
+        if len(phase_candidates) >= 10:
+            break
+    geometry_rows: List[Tuple[float, np.ndarray]] = []
+    for phase in phase_candidates:
         bright_positions: List[np.ndarray] = []
         bright_tols: List[np.ndarray] = []
         for col_id in bright_ids:
@@ -499,9 +523,34 @@ def _evaluate_alignment(
         matched = float(np.mean(dist <= tols))
         closeness = float(np.mean(
             np.exp(-(dist / np.maximum(tols, 1e-6)) ** 2)))
-        score = matched + 0.25 * closeness
-        if best is None or score > best[0]:
-            best = (score, phase)
+        geometry_rows.append((matched + 0.25 * closeness, phase))
+    geometry_rows.sort(key=lambda item: item[0], reverse=True)
+    best: Optional[Tuple[float, np.ndarray]] = None
+    for geometry_score, phase in geometry_rows[:8]:
+        all_pos, all_cids, _ = _predicted_positions(
+            cell_origins, L_px, columns, phase, width, height, 0.0)
+        keep = (
+            (all_pos[:, 0] > 0) & (all_pos[:, 0] < width)
+            & (all_pos[:, 1] > 0) & (all_pos[:, 1] < height)
+        )
+        all_pos = all_pos[keep]
+        all_cids = all_cids[keep]
+        contrast_corr = 0.0
+        if len(all_pos) > 5:
+            point_vals = sample_points(all_pos)
+            point_weights = np.asarray([
+                float(columns[int(cid)].get("weight", 1.0))
+                for cid in all_cids
+            ])
+            if (float(np.std(point_vals)) > 1e-9
+                    and float(np.std(point_weights)) > 1e-9):
+                corr = float(np.corrcoef(
+                    point_vals, np.log1p(point_weights))[0, 1])
+                if np.isfinite(corr):
+                    contrast_corr = max(0.0, corr)
+        combined = geometry_score + 0.8 * contrast_corr
+        if best is None or combined > best[0]:
+            best = (combined, phase)
     if best is None:
         return None
     phase = best[1].copy()
@@ -671,13 +720,24 @@ def match_reference_projection(
     if best is None:
         return None
     alignment = best["alignment"]
+    L_final = np.asarray(best["L_px"], dtype=float).copy()
+    phase = np.asarray(alignment["phase"], dtype=float).copy()
+    transform = np.eye(2)
+    if np.linalg.det(L_final) < 0:
+        transform = np.diag([-1.0, 1.0])
+        L_final = L_final @ transform
+        phase = phase @ transform
     columns: List[Dict[str, Any]] = []
     spacing_px = float(analysis["spacing_px"])
-    neighbor_dist = _column_neighbor_distances(best["columns"], best["L_px"])
-    for index, column in enumerate(best["columns"]):
+    transformed_raw: List[Dict[str, Any]] = []
+    for column in best["columns"]:
         item = dict(column)
-        item["xy_frac"] = [float(column["xy_frac"][0]),
-                           float(column["xy_frac"][1])]
+        frac = (np.asarray(column["xy_frac"], dtype=float) @ transform) % 1.0
+        item["xy_frac"] = [float(frac[0]), float(frac[1])]
+        transformed_raw.append(item)
+    neighbor_dist = _column_neighbor_distances(transformed_raw, L_final)
+    for index, column in enumerate(transformed_raw):
+        item = dict(column)
         item["detect"] = bool(
             alignment["column_detect"][index]
             if index < len(alignment["column_detect"]) else True)
@@ -696,7 +756,7 @@ def match_reference_projection(
     dominant_species = max(
         species_counts, key=lambda sym: species_counts[sym])
     lattice_origin = (
-        origin_img + alignment["phase"] @ best["L_px"].T)
+        origin_img + phase @ L_final.T)
     structure = best.get("structure")
     reference_meta = {
         "zone_axis": best["zone_axis"],
@@ -717,7 +777,7 @@ def match_reference_projection(
     if structure is not None:
         reference_meta["formula"] = str(structure.composition.reduced_formula)
     return {
-        "lattice_px": best["L_px"],
+        "lattice_px": L_final,
         "lattice_origin_px": lattice_origin,
         "columns": columns,
         "n_modes": int(sum(len(col["modes"]) for col in columns)),

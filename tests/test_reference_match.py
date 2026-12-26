@@ -39,7 +39,7 @@ def cscl_projected_image() -> np.ndarray:
                 frac = np.asarray(column["xy_frac"], dtype=float) + [i, j]
                 physical = frac @ projection["V_ref"].T
                 point = center + rotation @ physical / pixel
-                if 15 < point[0] < shape - 15 and 15 < point[1] < shape - 15:
+                if 8 < point[0] < shape - 8 and 8 < point[1] < shape - 8:
                     image[int(round(point[1])), int(round(point[0]))] += amplitudes.get(index, 0.5)
     image = gaussian_filter(image, 1.5)
     return image / image.max()

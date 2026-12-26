@@ -24,7 +24,7 @@ def normalize_image(array: np.ndarray) -> np.ndarray:
     finite = np.isfinite(arr)
     if not finite.any():
         return np.zeros_like(arr, dtype=np.float32)
-    lo, hi = np.percentile(arr[finite], [1.0, 99.0])
+    lo, hi = np.percentile(arr[finite], [0.5, 99.9])
     if not np.isfinite(lo) or not np.isfinite(hi) or hi <= lo:
         lo = float(np.nanmin(arr[finite]))
         hi = float(np.nanmax(arr[finite]))

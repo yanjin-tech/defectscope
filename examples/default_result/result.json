@@ -1,0 +1,624 @@
+{
+  "run_id": "20261226T074949Z-389bb4f9",
+  "status": "ok",
+  "request": {
+    "image_path": "crsbr_demo.png",
+    "image_filename": null,
+    "pixel_size_angstrom": 0.2,
+    "elements": [
+      "Cr",
+      "S",
+      "Br"
+    ],
+    "composition": "CrSBr",
+    "imaging_mode": "HAADF",
+    "candidate_cifs": [],
+    "candidate_library": null,
+    "candidate_filename": null,
+    "space_group": null,
+    "zone_axes": [],
+    "run_siren": true,
+    "siren_supercell": [
+      2,
+      2,
+      2
+    ],
+    "image_id": null
+  },
+  "warnings": [
+    "the observed cell is one 2D layer in a periodic box with a nominal out-of-plane repeat"
+  ],
+  "image_metrics": {
+    "shape": [
+      320,
+      320
+    ],
+    "mean": 0.06444205343723297,
+    "std": 0.15214815735816956,
+    "min": 0.0,
+    "max": 1.0
+  },
+  "image_lattice": {
+    "unit": "angstrom",
+    "pixel_size_angstrom": 0.2,
+    "vectors": [
+      [
+        2.5582718959396145,
+        0.703525924027238
+      ],
+      [
+        -1.4982587177932671,
+        2.8832147489078386
+      ]
+    ],
+    "lengths": [
+      2.964714873136706,
+      2.9678065998474477
+    ],
+    "angle_deg": 73.3571545623495,
+    "reciprocal_peaks": [
+      {
+        "amplitude": 1349.3149503441712,
+        "q": [
+          0.16428680629303916,
+          -0.3869222809800678
+        ]
+      },
+      {
+        "amplitude": 889.2209974179668,
+        "q": [
+          0.34201384904173215,
+          -0.0834539325481538
+        ]
+      }
+    ]
+  },
+  "observed": {
+    "ok": true,
+    "unit": "angstrom",
+    "pixel_size_angstrom": 0.2,
+    "image_shape": [
+      320,
+      320
+    ],
+    "image_lattice_lengths": [
+      2.9644449484822375,
+      2.9644410660961196
+    ],
+    "image_lattice_angle_deg": 106.66424042765671,
+    "lattice_fit_residual_px": 0.013362066655986429,
+    "n_sites": 756,
+    "n_column_sites": 504,
+    "n_columns": 501,
+    "n_vacancies": 3,
+    "n_atoms": 750,
+    "n_modes": 6,
+    "n_column_types": 4,
+    "vacancy_fraction": 0.005952380952380952,
+    "column_offset_px_median": 0.0,
+    "column_offset_px_p95": 0.0,
+    "supercell_matrix": [
+      [
+        -2,
+        -1
+      ],
+      [
+        1,
+        -3
+      ]
+    ],
+    "cell_repeats": [
+      6,
+      3
+    ],
+    "n_primitive_cells": 126,
+    "c_repeat": 16.592415860123197,
+    "c_repeat_nominal": true,
+    "cell_matrix_rows": [
+      [
+        -50.25855675522203,
+        9.664494574566234,
+        0.0
+      ],
+      [
+        6.946134039999308,
+        -43.548397420814325,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        16.592415860123197
+      ]
+    ],
+    "primitive_lattice_vectors": [
+      [
+        3.259128623468273,
+        1.3834121694745223
+      ],
+      [
+        -1.8581688789337918,
+        4.377573434710084
+      ]
+    ],
+    "species": "Cr",
+    "species_list": [
+      "Br",
+      "Cr",
+      "S"
+    ],
+    "species_counts": {
+      "Cr": 252,
+      "S": 249,
+      "Br": 249
+    },
+    "species_placeholder": false,
+    "cell_lengths": [
+      51.179341364457734,
+      44.09888542835096,
+      16.592415860123197
+    ],
+    "cell_angles_deg": [
+      109.94740688822135,
+      90.0,
+      90.0
+    ],
+    "warnings": [
+      "the observed cell is one 2D layer in a periodic box with a nominal out-of-plane repeat"
+    ],
+    "paths": {
+      "observed_xyz": "observed_structure.xyz",
+      "observed_cif": "observed_structure.cif",
+      "observed_columns": "columns.json",
+      "observed_overlay": "observed_structure_overlay.png"
+    }
+  },
+  "candidates": [],
+  "selected_candidate": null,
+  "siren": {
+    "ok": true,
+    "summary": {
+      "input": "/tmp/default_build/20261226T074949Z-389bb4f9/05_siren/siren_input.xyz",
+      "output": "/tmp/default_build/20261226T074949Z-389bb4f9/05_siren/siren_output.xyz",
+      "format": "extxyz",
+      "frame": 0,
+      "tag": "siren_input",
+      "n_atoms": 750,
+      "n_atoms_input": 750,
+      "elements": [
+        {
+          "symbol": "Br",
+          "count": 249
+        },
+        {
+          "symbol": "Cr",
+          "count": 252
+        },
+        {
+          "symbol": "S",
+          "count": 249
+        }
+      ],
+      "supercell": [
+        1,
+        1,
+        1
+      ],
+      "n_sites": 756,
+      "n_modes": 6,
+      "ncell": 126,
+      "cell": [
+        [
+          -50.25855675522203,
+          9.664494574566234,
+          0.0
+        ],
+        [
+          6.946134039999308,
+          -43.548397420814325,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          16.592415860123197
+        ]
+      ],
+      "origin": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "orthorhombic": false,
+      "lattice_model": true,
+      "lattice_error": null,
+      "reference_state": "periodic_crystal",
+      "reference_quality": "well_determined",
+      "reference_note": "lattice-defect channels applicable",
+      "space_group": {
+        "number": 1,
+        "symbol": "P1",
+        "hall_number": 1,
+        "n_operations": 1,
+        "n_equivalent_atoms": 750,
+        "n_wyckoff_labels": 1,
+        "n_primitive_atoms": 750
+      },
+      "parent_basis": {},
+      "d_nn": 2.9644410635273313,
+      "conn_atom": 4.446661595290997,
+      "d_site": 2.964441066096116,
+      "conn_site": 4.446661599144174,
+      "n_atom_flags": 0,
+      "n_flag_lattice": 750,
+      "n_flag_point": 0,
+      "n_flag_line": 0,
+      "n_flag_plane": 0,
+      "n_flag_volume": 0,
+      "n_fault_boundary": 0,
+      "n_topology_line": 0,
+      "n_topology_objects": 0,
+      "n_disorder_flags": 0,
+      "n_orientation_flags": 0,
+      "n_interface_flags": 0,
+      "n_interface_objects": 0,
+      "interface_axis": null,
+      "interface_layers": [],
+      "interface_cut": 0.0,
+      "interface_sig": 0.0,
+      "interface_objects": [],
+      "n_coordination_flags": 0,
+      "n_coordination_objects": 0,
+      "coordination_objects": [],
+      "n_chemical_flags": 0,
+      "n_chemical_objects": 0,
+      "chemical_objects": [],
+      "coordination_majority": null,
+      "coordination_fraction": null,
+      "coordination_shell": null,
+      "coordination_cutoff": null,
+      "coordination_eligible": false,
+      "coordination_environments": [],
+      "sublattice": {},
+      "n_sublattice_components": 0,
+      "n_sublattice_pairs": 0,
+      "sublattice_heterogeneous": false,
+      "n_region_flags": 0,
+      "n_region_only": 0,
+      "n_atom_flags_all": 0,
+      "n_ghosts": 6,
+      "n_objects": 0,
+      "n_site_objects": 6,
+      "n_region_objects": 0,
+      "regions": [],
+      "n_orientation_objects": 0,
+      "orientation_regions": [],
+      "orientation_level": 1e-06,
+      "orientation_envelope": 3.0,
+      "orientation_residual_level": 1e-06,
+      "orientation_agreement_level": null,
+      "n_orientation_reliable": 750,
+      "n_orientation_shell": 750,
+      "n_domains": 1,
+      "domains": [
+        {
+          "n": 750,
+          "dim": "2D",
+          "rg": 18.75338019250338,
+          "pr": 2.004710982407762,
+          "misorientation_deg": 0.0,
+          "center": [
+            -28.710316313424826,
+            -13.157366483896629,
+            8.296207930000032
+          ]
+        }
+      ],
+      "elapsed_s": 0.3,
+      "channels": [
+        {
+          "name": "d_site",
+          "kind": "site",
+          "active": true,
+          "flags": 6,
+          "cut": 1.4822205356175968,
+          "k": 6,
+          "sig": 431646956989.9912,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "du",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.00029644410635273313,
+          "k": 0,
+          "sig": 0.0,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "resid",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.00029644410635273313,
+          "k": 0,
+          "sig": 0.0,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "affine",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.00029644410635273313,
+          "k": 0,
+          "sig": 0.0,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "jump",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.00029644410635273313,
+          "k": 0,
+          "sig": 0.0,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "disorder",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.00029644410635273313,
+          "k": 0,
+          "sig": null,
+          "nexp": null,
+          "region": true
+        },
+        {
+          "name": "orientation",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 1e-06,
+          "k": 0,
+          "sig": null,
+          "nexp": null,
+          "region": true
+        },
+        {
+          "name": "species",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.5,
+          "k": 0,
+          "sig": null,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "excess",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.5,
+          "k": 0,
+          "sig": null,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "vacancy",
+          "kind": "site",
+          "active": true,
+          "flags": 6,
+          "cut": 0.5,
+          "k": 6,
+          "sig": null,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "crowded",
+          "kind": "site",
+          "active": false,
+          "flags": 0,
+          "cut": 0.5,
+          "k": 0,
+          "sig": null,
+          "nexp": null,
+          "region": false
+        },
+        {
+          "name": "interface",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.0,
+          "k": 0,
+          "sig": 0.0,
+          "nexp": null,
+          "region": true
+        },
+        {
+          "name": "chemical",
+          "kind": "atom",
+          "active": false,
+          "flags": 0,
+          "cut": 0.5,
+          "k": 0,
+          "sig": null,
+          "nexp": null,
+          "region": true
+        }
+      ],
+      "defect_types": {
+        "point_model": true,
+        "counts": {
+          "vacancy_sites": 6,
+          "crowded_sites": 0,
+          "interstitial_atoms": 0,
+          "self_interstitial_atoms": 0,
+          "foreign_interstitial_atoms": 0,
+          "species_mismatch_atoms": 0,
+          "antisite_atoms": 0,
+          "substitutional_atoms": 0,
+          "frenkel_like_sites": 0,
+          "vacancy_clusters": 0,
+          "interstitial_clusters": 0,
+          "species_mismatch_clusters": 0,
+          "site_defect_object": 6,
+          "line_defect_unresolved": 0,
+          "line_objects_unresolved": 0,
+          "unresolved_character_objects": 0,
+          "line_objects_dim": 0,
+          "planar_objects_dim": 0,
+          "volume_objects_dim": 0,
+          "grain_boundary_objects": 0,
+          "planar_interface_objects": 0,
+          "heterointerface_objects": 0,
+          "void_or_surface_objects": 0,
+          "disordered_region_objects": 0,
+          "atom_channel_objects": 0,
+          "site_defect_objects": 6,
+          "low_angle_grain_domain": 1,
+          "low_angle_domains": 1,
+          "high_angle_domains": 0
+        },
+        "by_species": {
+          "vacancy": {
+            "S": 3,
+            "Br": 3
+          },
+          "interstitial": {},
+          "antisite_pairs": {},
+          "substitutional_pairs": {}
+        },
+        "objects": [
+          {
+            "type": "site_defect_object",
+            "source": "site",
+            "dim": "0D",
+            "n": 1,
+            "rg": 0.0,
+            "misorientation_deg": null,
+            "misorientation_source": null,
+            "boundary_character": null,
+            "tilt_twist_dot": null,
+            "spans": [],
+            "domain_support": []
+          },
+          {
+            "type": "site_defect_object",
+            "source": "site",
+            "dim": "0D",
+            "n": 1,
+            "rg": 0.0,
+            "misorientation_deg": null,
+            "misorientation_source": null,
+            "boundary_character": null,
+            "tilt_twist_dot": null,
+            "spans": [],
+            "domain_support": []
+          },
+          {
+            "type": "site_defect_object",
+            "source": "site",
+            "dim": "0D",
+            "n": 1,
+            "rg": 0.0,
+            "misorientation_deg": null,
+            "misorientation_source": null,
+            "boundary_character": null,
+            "tilt_twist_dot": null,
+            "spans": [],
+            "domain_support": []
+          },
+          {
+            "type": "site_defect_object",
+            "source": "site",
+            "dim": "0D",
+            "n": 1,
+            "rg": 0.0,
+            "misorientation_deg": null,
+            "misorientation_source": null,
+            "boundary_character": null,
+            "tilt_twist_dot": null,
+            "spans": [],
+            "domain_support": []
+          },
+          {
+            "type": "site_defect_object",
+            "source": "site",
+            "dim": "0D",
+            "n": 1,
+            "rg": 0.0,
+            "misorientation_deg": null,
+            "misorientation_source": null,
+            "boundary_character": null,
+            "tilt_twist_dot": null,
+            "spans": [],
+            "domain_support": []
+          },
+          {
+            "type": "site_defect_object",
+            "source": "site",
+            "dim": "0D",
+            "n": 1,
+            "rg": 0.0,
+            "misorientation_deg": null,
+            "misorientation_source": null,
+            "boundary_character": null,
+            "tilt_twist_dot": null,
+            "spans": [],
+            "domain_support": []
+          }
+        ],
+        "domains": [
+          {
+            "type": "low_angle_grain_domain",
+            "n": 750,
+            "dim": "2D",
+            "misorientation_deg": 0.0
+          }
+        ],
+        "notes": [
+          "edge/screw/mixed labels use the median displacement projection onto the line direction and a 2:1 naming split; they are character estimates, not Burgers vectors",
+          "a rare coordination count with no majority is accepted only when it forms a periodic 1D column (line fallback)",
+          "grain-boundary low/high angle uses the domain-pair rotation when two domains support the object, otherwise its local orientation jump; an object needs two periodic spans or two-sided domain support and is otherwise reported as an orientation anomaly",
+          "interstitials are exact excess occupants at crowded sites, not necessarily isolated interstitials",
+          "Frenkel-like pairs use the object cutoff as an association scale",
+          "low/high-angle grain-domain names use the conventional 15 degree boundary; tilt/twist/mixed split the rotation axis against the boundary normal using a 0.25/0.75 naming margin; detection itself does not",
+          "antisite/substitutional split uses the detected host species set"
+        ],
+        "unresolved": [
+          "dislocation loops: character resolvable only from a Burgers circuit (not a straight-line projection)",
+          "twin: requires CSL/mirror validation (v3)",
+          "precipitate / second phase: requires composition clustering (v3)"
+        ]
+      },
+      "n_rows": 756
+    },
+    "input_path": "siren_input.xyz",
+    "output_path": "siren_output.xyz",
+    "error": null
+  },
+  "artifacts": {
+    "input_image": "crsbr_demo.png",
+    "prepared_image": "prepared.png",
+    "image_lattice": "lattice.json",
+    "observed_xyz": "observed_structure.xyz",
+    "observed_cif": "observed_structure.cif",
+    "observed_columns": "columns.json",
+    "observed_overlay": "observed_structure_overlay.png",
+    "siren_output": "siren_output.xyz"
+  }
+}

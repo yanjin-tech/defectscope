@@ -18,7 +18,7 @@ os.environ.setdefault("SIREN_PATH", str(ROOT / "vendor" / "siren" / "src"))
 import streamlit as st  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 
-from defectscope.contracts import RunRequest  # noqa: E402
+from defectscope.contracts import RunRequest, RunResult  # noqa: E402
 from defectscope.pipeline import run_pipeline  # noqa: E402
 from defectscope.viewer import matterviz_html, structure_figure  # noqa: E402
 
@@ -37,6 +37,45 @@ def pretty(value: object) -> str:
     if value is None:
         return "-"
     return str(value).replace("_", " ")
+
+
+_DEFAULT_RESULT_DIR = ROOT / "examples" / "default_result"
+
+
+def _load_default_result() -> tuple[RunResult | None, str | None]:
+    """Load the bundled example result so the page opens with data shown."""
+    result_path = _DEFAULT_RESULT_DIR / "result.json"
+    if not result_path.exists():
+        return None, None
+    try:
+        data = json.loads(result_path.read_text(encoding="utf-8"))
+        artifacts = data.get("artifacts") or {}
+        data["artifacts"] = {
+            key: str(_DEFAULT_RESULT_DIR / Path(value).name)
+            for key, value in artifacts.items() if value
+        }
+        observed = data.get("observed") or {}
+        if isinstance(observed.get("paths"), dict):
+            observed["paths"] = {
+                key: str(_DEFAULT_RESULT_DIR / Path(value).name)
+                for key, value in observed["paths"].items() if value
+            }
+        data["observed"] = observed
+        if isinstance(data.get("siren"), dict):
+            for key in ("input_path", "output_path"):
+                value = data["siren"].get(key)
+                if value:
+                    data["siren"][key] = str(
+                        _DEFAULT_RESULT_DIR / Path(value).name)
+        request = data.get("request") or {}
+        if request.get("image_path"):
+            request["image_path"] = Path(request["image_path"]).name
+        data["request"] = request
+        result = RunResult.model_validate(data)
+        image_path = result.artifacts.get("input_image")
+        return result, image_path
+    except Exception:
+        return None, None
 
 
 def _remote_version() -> str | None:
@@ -105,15 +144,15 @@ with st.sidebar:
         min_value=0.001, value=None, step=0.01, format="%.4f",
         help="把图像像素换算成 Å。如果原始 metadata 是 nm/pixel，需要乘以 10；"
              "留空时只能做相对/定性分析，不能定量比较晶格长度和候选结构。")
-    elements = st.text_input("元素（空格分隔）", value="Cu")
-    composition = st.text_input("化学式（自动生成 3D 候选）", value="Cu")
+    elements = st.text_input("元素（空格分隔）", value="Cr S Br")
+    composition = st.text_input("化学式（用于元素匹配）", value="CrSBr")
     space_group = st.number_input(
         "空间群（可选，0 = 自动尝试常见空间群）",
         min_value=0, max_value=230, value=0, step=1)
     mode = st.selectbox("成像模式", ["HAADF", "iDPC", "ABF", "other"])
     zones = st.text_input("Zone axes（可选）", value="001")
     run_siren = st.checkbox("运行 SIREN", value=True)
-    run_demo = st.button("加载示例并运行", use_container_width=True)
+    run_demo = st.button("载入内置 CrSBr 示例结果", use_container_width=True)
     run_upload = st.button(
         "运行上传的 DefectScope", use_container_width=True)
     if pixel_size is None:
@@ -124,32 +163,23 @@ with st.sidebar:
 _install_auto_refresh()
 
 if "defectscope_result" not in st.session_state:
-    st.session_state["defectscope_result"] = None
-if "defectscope_image" not in st.session_state:
-    st.session_state["defectscope_image"] = None
+    _default_result, _default_image = _load_default_result()
+    st.session_state["defectscope_result"] = _default_result
+    st.session_state["defectscope_image"] = _default_image
+    st.session_state["defectscope_is_default"] = _default_result is not None
+if "defectscope_is_default" not in st.session_state:
+    st.session_state["defectscope_is_default"] = False
 
 error = None
 
 if run_demo:
-    demo_image = ROOT / "examples" / "simple_cubic_projection.png"
-    try:
-        with st.spinner("正在运行示例：图像分析 → 候选排序 → SIREN，请等待……"):
-            st.session_state["defectscope_result"] = run_pipeline(
-                RunRequest(
-                    image_path=str(demo_image),
-                    pixel_size_angstrom=0.2,
-                    elements=["Cu"],
-                    composition="Cu",
-                    space_group=221,
-                    imaging_mode="HAADF",
-                    zone_axes=["001"],
-                    run_siren=True,
-                    output_root=str(Path(tempfile.gettempdir()) / "defectscope_runs"),
-                )
-            )
-        st.session_state["defectscope_image"] = str(demo_image)
-    except Exception as exc:  # noqa: BLE001
-        error = str(exc)
+    default_result, default_image = _load_default_result()
+    if default_result is not None:
+        st.session_state["defectscope_result"] = default_result
+        st.session_state["defectscope_image"] = default_image
+        st.session_state["defectscope_is_default"] = True
+    else:
+        error = "内置示例结果不可用。" 
 
 if run_upload:
     if image_file is None:
@@ -172,6 +202,7 @@ if run_upload:
                 st.session_state["defectscope_result"] = run_pipeline(
                     RunRequest(**payload))
             st.session_state["defectscope_image"] = image_file
+            st.session_state["defectscope_is_default"] = False
         except Exception as exc:  # noqa: BLE001
             error = str(exc)
 
@@ -183,6 +214,10 @@ if error:
 
 if result is not None:
     st.subheader("结果摘要")
+    if st.session_state.get("defectscope_is_default"):
+        st.caption(
+            "当前显示的是页面预载的内置 CrSBr 示例结果，无需上传即可查看；"
+            "上传自己的 STEM 图像并运行后会替换为你的结果。")
     req = result.request or {}
     metrics = result.image_metrics or {}
     lattice = result.image_lattice or {}
