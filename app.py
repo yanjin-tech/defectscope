@@ -36,10 +36,10 @@ with st.sidebar:
         type=["png", "jpg", "jpeg", "tif", "tiff"],
     )
     pixel_size = st.number_input(
-        "Å / pixel（实验图请填真实标尺；示例默认为 0.2）",
-        min_value=0.001, value=0.2, step=0.01, format="%.4f",
-        help="把图像像素换算成 Å。示例 0.2 只适用于内置演示图；"
-             "实验图必须根据标尺填写真实值。")
+        "Å / pixel（实验图必填；不知道可先留空）",
+        min_value=0.001, value=None, step=0.01, format="%.4f",
+        help="把图像像素换算成 Å。留空时只能做相对/定性分析，"
+             "不能定量比较晶格长度和候选结构；示例按钮内部固定使用 0.2。")
     elements = st.text_input("元素（空格分隔）", value="Cu")
     composition = st.text_input("化学式（自动生成 3D 候选）", value="Cu")
     space_group = st.number_input(
@@ -89,7 +89,7 @@ if run_upload:
             payload = {
                 "image_base64": base64.b64encode(image_file.getvalue()).decode("ascii"),
                 "image_filename": image_file.name,
-                "pixel_size_angstrom": pixel_size if pixel_size > 0 else None,
+                "pixel_size_angstrom": pixel_size if pixel_size is not None and pixel_size > 0 else None,
                 "elements": [x for x in elements.split() if x],
                 "composition": composition or None,
                 "space_group": int(space_group) if int(space_group) > 0 else None,
